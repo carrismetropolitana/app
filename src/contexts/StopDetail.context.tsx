@@ -1,10 +1,11 @@
 /* * */
 
+import type { HubV1ApiAlert, HubV1ApiPattern, HubV1ApiStop } from '@tmlmobilidade/go-types-hub';
+
 import { useAlertsContext } from '@/contexts/Alerts.context';
 import { useLinesContext } from '@/contexts/Lines.context';
 import { useStopsContext } from '@/contexts/Stops.context';
 import { normalizeReferenceId } from '@/utils/alerts';
-import type { HubV1ApiAlert, HubV1ApiPattern, HubV1ApiStop } from '@tmlmobilidade/go-types-hub';
 import { createContext, PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
 
 /* * */
@@ -45,9 +46,8 @@ export const StopDetailContextProvider = ({ children, stopId }: PropsWithChildre
 	const linesContext = useLinesContext();
 	const alertsContext = useAlertsContext();
 
-	const [availablePatternsData, setAvailablePatternsData] = useState<HubV1ApiPattern[]>([]);
-
-	const [isLoading, setIsLoading] = useState<boolean>(false);
+	const { getValidPatternVersionForOperationalDate } = linesContext.actions;
+	const [loadedPatterns, setLoadedPatterns] = useState<{ patterns: HubV1ApiPattern[], stop: HubV1ApiStop }>();
 
 	//
 	// B. Transform data
@@ -58,24 +58,21 @@ export const StopDetailContextProvider = ({ children, stopId }: PropsWithChildre
 	}, [stopId, stopsContext.actions]);
 
 	useEffect(() => {
-		if (!selectedStopData) {
-			setAvailablePatternsData([]);
-			setIsLoading(false);
-			return;
-		}
+		if (!selectedStopData?.pattern_ids.length) return;
 		let cancelled = false;
-		setIsLoading(true);
-		const promises = selectedStopData.pattern_ids.map(patternId => linesContext.actions.getValidPatternVersionForOperationalDate(patternId));
-		Promise.all(promises).then((results) => {
+		const promises = selectedStopData.pattern_ids.map(patternId => getValidPatternVersionForOperationalDate(patternId));
+		Promise.allSettled(promises).then((results) => {
 			if (cancelled) return;
-			const fetchResult = results.filter(Boolean) as HubV1ApiPattern[];
-			setAvailablePatternsData(fetchResult);
-			setIsLoading(false);
+			const patterns = results.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : []);
+			setLoadedPatterns({ patterns, stop: selectedStopData });
 		});
 		return () => {
 			cancelled = true;
 		};
-	}, [selectedStopData]);
+	}, [getValidPatternVersionForOperationalDate, selectedStopData]);
+
+	const availablePatternsData = loadedPatterns && loadedPatterns.stop === selectedStopData ? loadedPatterns.patterns : undefined;
+	const isLoading = stopsContext.flags.loading || (!!selectedStopData?.pattern_ids.length && !availablePatternsData);
 
 	const activeAlertsData = useMemo(() => {
 		if (!selectedStopData) return [];
@@ -103,7 +100,7 @@ export const StopDetailContextProvider = ({ children, stopId }: PropsWithChildre
 	const contextValue: StopDetailContextState = useMemo(() => ({
 		data: {
 			active_alerts: activeAlertsData,
-			available_patterns: availablePatternsData,
+			available_patterns: availablePatternsData ?? [],
 			selected_stop: selectedStopData,
 			selected_stop_id: selectedStopData?._id ?? stopId,
 		},
