@@ -8,7 +8,7 @@ import { VehiclesCounter } from '@/components/vehicles/common/VehiclesCounter';
 import { useMapGlobalContext } from '@/contexts/MapGlobal.context';
 import { useUserLocationContext } from '@/contexts/UserLocation.context';
 import { Camera, type CameraRef, type GeolocationPosition, Images, NativeUserLocation, Map as RNMap, type MapRef as RNMapRef, useCurrentPosition } from '@maplibre/maplibre-react-native';
-import { forwardRef, type PropsWithChildren, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, type PropsWithChildren, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { useStyles } from './styles';
@@ -52,7 +52,7 @@ export const MapView = forwardRef<MapViewRef, PropsWithChildren<MapViewProps>>((
 	const tryHandleDidFinishLoadingMapRef = useRef<(() => void) | null>(null);
 	const onUserLocationUpdateRef = useRef(onUserLocationUpdate);
 
-	const mapGlobalContext = useMapGlobalContext();
+	const { data: { style, style_specification: mapStyle } } = useMapGlobalContext();
 	const { flags } = useUserLocationContext();
 
 	useImperativeHandle(ref, () => ({
@@ -61,9 +61,7 @@ export const MapView = forwardRef<MapViewRef, PropsWithChildren<MapViewProps>>((
 		},
 	}));
 
-	const mapStyleData = useMemo(() => {
-		return MAP_STYLES[mapGlobalContext.data.style];
-	}, [mapGlobalContext.data.style]);
+	const mapStyleData = MAP_STYLES[style];
 
 	const shouldRenderUserLocation = (withUserLocation || !!onUserLocationUpdate) && flags.has_permission;
 	const shouldFollowUser = withUserLocation && flags.has_permission && followUserLocation;
@@ -124,20 +122,22 @@ export const MapView = forwardRef<MapViewRef, PropsWithChildren<MapViewProps>>((
 		return () => clearDidFinishLoadingRetry();
 	}, [clearDidFinishLoadingRetry, tryHandleDidFinishLoadingMap]);
 
+	if (!mapStyle) return <View style={styles.container} />;
+
 	return (
 		<View style={styles.container}>
 			<RNMap
 				ref={mapViewRef}
 				attribution={false}
 				compass={false}
-				mapStyle={mapStyleData.value}
+				mapStyle={mapStyle}
 				onDidFinishLoadingMap={() => setHasLoadedMap(true)}
 				style={{ flex: 1 }}
 			>
 				<Images images={{
+					'bus-cut': require('#/map/bus-cut.png'),
 					'bus-delay': require('#/map/bus-delay.png'),
 					'bus-error': require('#/map/bus-error.png'),
-					'bus-cut': require('#/map/bus-cut.png'),
 					'bus-regular': require('#/map/bus-regular.png'),
 					'shape-direction': require('#/map/shape-direction.png'),
 					'stop-pole': require('#/map/stop-pole.png'),

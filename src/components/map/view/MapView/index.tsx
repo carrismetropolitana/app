@@ -66,7 +66,7 @@ export const MapView = forwardRef<MapViewRef, PropsWithChildren<MapViewProps>>((
 	const mapViewRef = useRef<RNMapRef>(null);
 	const cameraRef = useRef<CameraRef>(null);
 
-	const mapGlobalContext = useMapGlobalContext();
+	const { data: { style, style_specification: mapStyle } } = useMapGlobalContext();
 
 	const [trackingMode, setTrackingMode] = useState<'follow' | 'heading' | 'idle'>('idle');
 	const [hasLoadedMap, setHasLoadedMap] = useState(false);
@@ -87,9 +87,7 @@ export const MapView = forwardRef<MapViewRef, PropsWithChildren<MapViewProps>>((
 		camera_ref: cameraRef.current,
 	}));
 
-	const mapStyleData = useMemo(() => {
-		return MAP_STYLES[mapGlobalContext.data.style];
-	}, [mapGlobalContext.data.style]);
+	const mapStyleData = MAP_STYLES[style];
 
 	const trackUserLocation = useMemo((): TrackUserLocation | undefined => {
 		if (trackingMode === 'idle') return undefined;
@@ -164,6 +162,8 @@ export const MapView = forwardRef<MapViewRef, PropsWithChildren<MapViewProps>>((
 	//
 	// C. Render components
 
+	if (!mapStyle) return <View style={styles.container} />;
+
 	return (
 		<View style={styles.container}>
 
@@ -171,7 +171,7 @@ export const MapView = forwardRef<MapViewRef, PropsWithChildren<MapViewProps>>((
 				ref={mapViewRef}
 				attribution={false}
 				compass={false}
-				mapStyle={mapStyleData.value}
+				mapStyle={mapStyle}
 				onDidFinishLoadingMap={() => setHasLoadedMap(true)}
 				style={{ flex: 1 }}
 			>
