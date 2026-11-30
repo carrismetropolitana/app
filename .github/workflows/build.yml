@@ -51,8 +51,14 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
 
       - name: Setup Expo and EAS
         uses: expo/expo-github-action@v7
@@ -98,7 +104,7 @@ jobs:
   # # # # # # # # # # # # # # # # # # # # #
 
   ios:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     needs: version-number
 
     steps:
@@ -108,7 +114,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Setup Expo and EAS
