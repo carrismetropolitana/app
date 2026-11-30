@@ -1,7 +1,6 @@
 /* * */
 
 import { FavoriteToggle } from '@/components/common/FavoriteToggle';
-import { IconDisplay } from '@/components/common/IconDisplay';
 import { StopDisplayTts } from '@/components/stops/StopDisplayTts';
 import { useAccountContext } from '@/contexts/Account.context';
 import { useStopDetailContext } from '@/contexts/StopDetail.context';
@@ -28,10 +27,9 @@ export function StopDetailHeader() {
 	//
 	// B. Transform data
 
-	const isFavoriteStop = useMemo(() => {
-		if (!stopDetailContext.data.selected_stop) return;
-		return accountContext.data.ref.current?.favorites.stop_ids.includes(stopDetailContext.data.selected_stop._id.toString());
-	}, [accountContext.data.ref.current?.favorites.stop_ids, stopDetailContext.data.selected_stop]);
+	const stop = stopDetailContext.data.selected_stop;
+	const matchesStop = (id: string) => !!stop && stopsContext.actions.getStopById(id)?._id === stop._id;
+	const isFavoriteStop = stop && accountContext.data.account?.favorites.stop_ids.some(matchesStop);
 
 	const stopLocation = useMemo(() => {
 		if (!stopDetailContext.data.selected_stop_id) return;
@@ -42,8 +40,11 @@ export function StopDetailHeader() {
 	// C. Handle actions
 
 	const handleToggleFavorite = (value: boolean) => {
-		if (!stopDetailContext.data.selected_stop) return;
-		accountContext.actions.favoriteStopId(value ? 'add' : 'remove', stopDetailContext.data.selected_stop._id.toString());
+		const favoriteIds = accountContext.data.ref.current?.favorites.stop_ids;
+		if (!stop || !favoriteIds) return;
+		const nextIds = favoriteIds.filter(id => !matchesStop(id));
+		if (value) nextIds.push(stop._id);
+		accountContext.actions.update('favorites.stop_ids', nextIds);
 	};
 
 	//
@@ -74,20 +75,6 @@ export function StopDetailHeader() {
 				<Text style={styles.metadata}>#{stopDetailContext.data.selected_stop_id}</Text>
 				<Text style={styles.metadata}>{stopDetailContext.data.selected_stop.latitude}, {stopDetailContext.data.selected_stop.longitude}</Text>
 			</View>
-
-			{stopDetailContext.data.selected_stop.flags.length > 0 && (
-				<View style={styles.facilitiesWrapper}>
-					{stopDetailContext.data.selected_stop.flags.map(flag => (
-						<IconDisplay
-							key={flag.stop_id}
-							category="facilities"
-							name={flag.short_name}
-						/>
-					))}
-					<View />
-				</View>
-			)}
-
 		</View>
 	);
 

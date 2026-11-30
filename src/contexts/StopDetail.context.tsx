@@ -4,16 +4,16 @@ import { useAlertsContext } from '@/contexts/Alerts.context';
 import { useLinesContext } from '@/contexts/Lines.context';
 import { useStopsContext } from '@/contexts/Stops.context';
 import { normalizeReferenceId } from '@/utils/alerts';
-import type { HubAlert, HubPattern, HubStop } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiAlert, HubV1ApiPattern, HubV1ApiStop } from '@tmlmobilidade/go-types-hub';
 import { createContext, PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
 
 /* * */
 
 interface StopDetailContextState {
 	data: {
-		active_alerts: HubAlert[]
-		available_patterns: HubPattern[]
-		selected_stop: HubStop | undefined
+		active_alerts: HubV1ApiAlert[]
+		available_patterns: HubV1ApiPattern[]
+		selected_stop: HubV1ApiStop | undefined
 		selected_stop_id: string | undefined
 	}
 	flags: {
@@ -45,7 +45,7 @@ export const StopDetailContextProvider = ({ children, stopId }: PropsWithChildre
 	const linesContext = useLinesContext();
 	const alertsContext = useAlertsContext();
 
-	const [availablePatternsData, setAvailablePatternsData] = useState<HubPattern[]>([]);
+	const [availablePatternsData, setAvailablePatternsData] = useState<HubV1ApiPattern[]>([]);
 
 	const [isLoading, setIsLoading] = useState<boolean>(false);
 
@@ -55,7 +55,7 @@ export const StopDetailContextProvider = ({ children, stopId }: PropsWithChildre
 	const selectedStopData = useMemo(() => {
 		if (!stopId) return;
 		return stopsContext.actions.getStopById(stopId);
-	}, [stopId]);
+	}, [stopId, stopsContext.actions]);
 
 	useEffect(() => {
 		if (!selectedStopData) {
@@ -68,7 +68,7 @@ export const StopDetailContextProvider = ({ children, stopId }: PropsWithChildre
 		const promises = selectedStopData.pattern_ids.map(patternId => linesContext.actions.getValidPatternVersionForOperationalDate(patternId));
 		Promise.all(promises).then((results) => {
 			if (cancelled) return;
-			const fetchResult = results.filter(Boolean) as HubPattern[];
+			const fetchResult = results.filter(Boolean) as HubV1ApiPattern[];
 			setAvailablePatternsData(fetchResult);
 			setIsLoading(false);
 		});
@@ -80,22 +80,22 @@ export const StopDetailContextProvider = ({ children, stopId }: PropsWithChildre
 	const activeAlertsData = useMemo(() => {
 		if (!selectedStopData) return [];
 
-		const normalizedStopId = normalizeReferenceId(stopId);
+		const stopIds = new Set([selectedStopData._id, ...selectedStopData.legacy_ids]);
 		const normalizedLineIds = new Set(selectedStopData.line_ids.map(normalizeReferenceId));
 
 		return alertsContext.data.alerts.filter((alert) => {
 			const hasMatchingReference = alert.references.some((reference) => {
-				if (alert.reference_type === 'stops') return normalizeReferenceId(reference.parent_id) === normalizedStopId;
+				if (alert.reference_type === 'stops') return stopIds.has(normalizeReferenceId(reference.parent_id));
 				if (alert.reference_type !== 'lines') return false;
 
 				const hasMatchingLine = normalizedLineIds.has(normalizeReferenceId(reference.parent_id));
-				const hasMatchingStop = reference.child_ids.some(childId => normalizeReferenceId(childId) === normalizedStopId);
+				const hasMatchingStop = reference.child_ids.some(childId => stopIds.has(normalizeReferenceId(childId)));
 				return hasMatchingLine || hasMatchingStop;
 			});
 			const isActive = !alert.active_period_end_date || alert.active_period_end_date >= Date.now();
 			return hasMatchingReference && isActive;
 		});
-	}, [alertsContext.data.alerts, selectedStopData, stopId]);
+	}, [alertsContext.data.alerts, selectedStopData]);
 
 	//
 	// C. Define context value
@@ -105,7 +105,7 @@ export const StopDetailContextProvider = ({ children, stopId }: PropsWithChildre
 			active_alerts: activeAlertsData,
 			available_patterns: availablePatternsData,
 			selected_stop: selectedStopData,
-			selected_stop_id: stopId,
+			selected_stop_id: selectedStopData?._id ?? stopId,
 		},
 		flags: {
 			loading: isLoading,
@@ -115,6 +115,7 @@ export const StopDetailContextProvider = ({ children, stopId }: PropsWithChildre
 		selectedStopData,
 		availablePatternsData,
 		activeAlertsData,
+		stopId,
 	]);
 
 	//

@@ -3,9 +3,10 @@
 import { useAccountContext } from '@/contexts/Account.context';
 import { useLinesContext } from '@/contexts/Lines.context';
 import { useOperationalDateContext } from '@/contexts/OperationalDate.context';
+import { useStopsContext } from '@/contexts/Stops.context';
 import { generateRandomString } from '@/core-replica';
 import { WidgetSchema, WidgetSmartNotification } from '@/schemas/widgets';
-import { HubLine, HubPattern, HubWaypoint } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiLine, HubV1ApiPattern, HubV1ApiPatternWaypoint } from '@tmlmobilidade/go-types-hub';
 import { createContext, type PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
 
 /* * */
@@ -20,20 +21,20 @@ interface WidgetSmartNotificationConfigContextState {
 		selectLineId: (lineId: string) => void
 		selectPatternId: (patternId: string) => void
 		selectStartTime: (timeInSeconds: number) => void
-		selectWaypoint: (waypoint: HubWaypoint) => void
+		selectWaypoint: (waypoint: HubV1ApiPatternWaypoint) => void
 		selectWeekday: (weekday: WidgetSmartNotification['properties']['weekdays'][number]) => void
 	}
 	data: {
-		available_patterns: HubPattern[]
-		available_waypoints: HubWaypoint[]
+		available_patterns: HubV1ApiPattern[]
+		available_waypoints: HubV1ApiPatternWaypoint[]
 		selected_distance: number
 		selected_end_time: number
 		selected_label: string
-		selected_line: HubLine | undefined
+		selected_line: HubV1ApiLine | undefined
 		selected_line_id: string | undefined
 		selected_pattern_id: string | undefined
 		selected_start_time: number
-		selected_waypoint: undefined | HubWaypoint
+		selected_waypoint: undefined | HubV1ApiPatternWaypoint
 		selected_weekdays: WidgetSmartNotification['properties']['weekdays'][number][]
 	}
 	flags: {
@@ -63,19 +64,21 @@ export const WidgetSmartNotificationConfigContextProvider = ({ children, widgetI
 	// A. Setup variables
 
 	const linesContext = useLinesContext();
+	const getPattern = linesContext.actions.getValidPatternVersionForOperationalDate;
+	const { actions: { getStopById } } = useStopsContext();
 	const accountContext = useAccountContext();
 	const operationalDateContext = useOperationalDateContext();
 
 	const [selectedLineId, setSelectedLineId] = useState<string | undefined>();
 	const [selectedPatternId, setSelectedPatternId] = useState<string | undefined>();
-	const [selectedWaypoint, setSelectedWaypoint] = useState<undefined | HubWaypoint>();
+	const [selectedWaypoint, setSelectedWaypoint] = useState<undefined | HubV1ApiPatternWaypoint>();
 	const [selectedDistance, setSelectedDistance] = useState<number>(500);
 	const [selectedWeekdays, setSelectedWeekdays] = useState<WidgetSmartNotification['properties']['weekdays'][number][]>([]);
 	const [selectedStartTime, setSelectedStartTime] = useState<number>(0);
 	const [selectedEndTime, setSelectedEndTime] = useState<number>(86399);
 	const [selectedLabel, setSelectedLabel] = useState<string>('');
 
-	const [availablePatternsData, setAvailablePatternsData] = useState<HubPattern[]>([]);
+	const [availablePatternsData, setAvailablePatternsData] = useState<HubV1ApiPattern[]>([]);
 
 	//
 	// B. Transform data
@@ -83,12 +86,12 @@ export const WidgetSmartNotificationConfigContextProvider = ({ children, widgetI
 	const selectedLineData = useMemo(() => {
 		if (!selectedLineId) return undefined;
 		return linesContext.actions.getLineDataById(selectedLineId);
-	}, [selectedLineId]);
+	}, [linesContext.actions.getLineDataById, selectedLineId]);
 
 	useEffect(() => {
 		(async () => {
 			if (!selectedLineData) return;
-			const fetchResult: HubPattern[] = [];
+			const fetchResult: HubV1ApiPattern[] = [];
 			for (const patternId of selectedLineData.pattern_ids) {
 				const validPatternData = await linesContext.actions.getValidPatternVersionForOperationalDate(patternId, operationalDateContext.data.today.operational_date_int);
 				if (validPatternData) fetchResult.push(validPatternData);
@@ -128,30 +131,28 @@ export const WidgetSmartNotificationConfigContextProvider = ({ children, widgetI
 	//
 	// C. Handle actions
 
+	const existingWidget = accountContext.data.account?.widgets.find(widget => widget._id === widgetId);
+	const savedStopId = existingWidget?.type === 'smart_notification' ? existingWidget.properties.stop_id : undefined;
+	const canonicalStopId = savedStopId ? getStopById(savedStopId)?._id ?? savedStopId : undefined;
+
 	useEffect(() => {
-		// Skip if no widget ID
-		if (!widgetId) return;
-		// Fetch existing widget data
-		const existingWidget = accountContext.data.account?.widgets.find(widget => widget._id === widgetId);
-		// Skip if not a smart notification widget
 		if (existingWidget?.type !== 'smart_notification') return;
-		// Fetch pattern data to validate the widget
-		linesContext.actions.getValidPatternVersionForOperationalDate(existingWidget.properties.pattern_id).then((foundPatternData) => {
-			// Skip if no pattern data found
-			if (!foundPatternData) return;
-			// Set existing data
-			setSelectedLineId(foundPatternData.line_id);
-			setSelectedPatternId(existingWidget.properties.pattern_id);
+		let cancelled = false;
+		void getPattern(existingWidget.properties.pattern_id).then((pattern) => {
+			if (cancelled || !pattern) return;
+			setSelectedLineId(pattern.line_id);
+			setSelectedPatternId(pattern._id);
 			setSelectedStartTime(existingWidget.properties.start_time);
 			setSelectedEndTime(existingWidget.properties.end_time);
 			setSelectedDistance(existingWidget.properties.distance);
 			setSelectedWeekdays(existingWidget.properties.weekdays);
 			setSelectedLabel(existingWidget.settings.label || '');
-			// Set existing waypoint
-			const foundWaypoint = foundPatternData.path.find(waypoint => waypoint.stop_id === existingWidget.properties.stop_id);
-			if (foundWaypoint) setSelectedWaypoint(foundWaypoint);
+			setSelectedWaypoint(pattern.path.find(waypoint => waypoint.stop_id === canonicalStopId));
 		});
-	}, [widgetId, availablePatternsData]);
+		return () => {
+			cancelled = true;
+		};
+	}, [canonicalStopId, existingWidget, getPattern]);
 
 	const selectLineId = (lineId: string) => {
 		setSelectedLineId(lineId);
@@ -165,7 +166,7 @@ export const WidgetSmartNotificationConfigContextProvider = ({ children, widgetI
 		setSelectedWaypoint(undefined);
 	};
 
-	const selectWaypoint = (waypoint: HubWaypoint) => {
+	const selectWaypoint = (waypoint: HubV1ApiPatternWaypoint) => {
 		setSelectedWaypoint(waypoint);
 	};
 

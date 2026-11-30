@@ -5,7 +5,7 @@ import { useLinesContext } from '@/contexts/Lines.context';
 import { useOperationalDateContext } from '@/contexts/OperationalDate.context';
 import { generateRandomString } from '@/core-replica';
 import { WidgetSchema } from '@/schemas/widgets';
-import { type HubLine, type HubPattern } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiLine, HubV1ApiPattern } from '@tmlmobilidade/go-types-hub';
 import { createContext, type PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
 
 /* * */
@@ -18,8 +18,8 @@ interface WidgetLineConfigContextState {
 		selectPatternId: (patternId: string) => void
 	}
 	data: {
-		available_patterns: HubPattern[]
-		selected_line: HubLine | undefined
+		available_patterns: HubV1ApiPattern[]
+		selected_line: HubV1ApiLine | undefined
 		selected_line_id: string | undefined
 		selected_pattern_id: string | undefined
 	}
@@ -50,13 +50,14 @@ export const WidgetLineConfigContextProvider = ({ children, widgetId }: PropsWit
 	// A. Setup variables
 
 	const linesContext = useLinesContext();
+	const getPattern = linesContext.actions.getValidPatternVersionForOperationalDate;
 	const accountContext = useAccountContext();
 	const operationalDateContext = useOperationalDateContext();
 
 	const [selectedLineId, setSelectedLineId] = useState<string | undefined>();
 	const [selectedPatternId, setSelectedPatternId] = useState<string | undefined>();
 
-	const [availablePatternsData, setAvailablePatternsData] = useState<HubPattern[]>([]);
+	const [availablePatternsData, setAvailablePatternsData] = useState<HubV1ApiPattern[]>([]);
 
 	//
 	// B. Transform data
@@ -64,12 +65,12 @@ export const WidgetLineConfigContextProvider = ({ children, widgetId }: PropsWit
 	const selectedLineData = useMemo(() => {
 		if (!selectedLineId) return;
 		return linesContext.actions.getLineDataById(selectedLineId);
-	}, [selectedLineId]);
+	}, [linesContext.actions.getLineDataById, selectedLineId]);
 
 	useEffect(() => {
 		(async () => {
 			if (!selectedLineData) return;
-			const fetchResult: HubPattern[] = [];
+			const fetchResult: HubV1ApiPattern[] = [];
 			for (const patternId of selectedLineData.pattern_ids) {
 				const validPatternData = await linesContext.actions.getValidPatternVersionForOperationalDate(patternId, operationalDateContext.data.today.operational_date_int);
 				if (validPatternData) fetchResult.push(validPatternData);
@@ -87,22 +88,21 @@ export const WidgetLineConfigContextProvider = ({ children, widgetId }: PropsWit
 	//
 	// C. Handle actions
 
+	const existingWidget = accountContext.data.account?.widgets.find(widget => widget._id === widgetId);
+	const existingPatternId = existingWidget?.type === 'line' ? existingWidget.properties.pattern_id : undefined;
+
 	useEffect(() => {
-		// Skip if no widget ID
-		if (!widgetId) return;
-		// Fetch existing widget data
-		const existingWidget = accountContext.data.account?.widgets.find(widget => widget._id === widgetId);
-		// Skip if not a line widget
-		if (existingWidget?.type !== 'line') return;
-		// Fetch pattern data to validate the widget
-		linesContext.actions.getValidPatternVersionForOperationalDate(existingWidget.properties.pattern_id).then((foundPatternData) => {
-			// Skip if no pattern data found
-			if (!foundPatternData) return;
-			// Set existing data
-			setSelectedLineId(foundPatternData.line_id);
-			setSelectedPatternId(existingWidget.properties.pattern_id);
+		if (!existingPatternId) return;
+		let cancelled = false;
+		void getPattern(existingPatternId).then((pattern) => {
+			if (cancelled || !pattern) return;
+			setSelectedLineId(pattern.line_id);
+			setSelectedPatternId(pattern._id);
 		});
-	}, [widgetId]);
+		return () => {
+			cancelled = true;
+		};
+	}, [existingPatternId, getPattern]);
 
 	const selectLineId = (lineId: string) => {
 		if (lineId === selectedLineId) return;

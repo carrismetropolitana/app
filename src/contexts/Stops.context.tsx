@@ -1,13 +1,11 @@
 /* * */
 
 import { type MapOverlayStopsGeoJsonProperties, transformStopDataIntoGeoJsonFeature } from '@/components/map/overlays/MapOverlayStops';
-import { useLocationsContext } from '@/contexts/Locations.context';
 import { getBaseGeoJsonFeatureCollection } from '@/core-replica';
-import { useFilterByAgencyIds } from '@/hooks/useFilterByAgencyIds';
-import { getServiceUrl } from '@/settings/service-urls';
+import { normalizeReferenceId } from '@/utils/alerts';
 import { formatStopLocation } from '@/utils/formatStopLocation';
-import { type HubStop } from '@tmlmobilidade/go-types-public-info';
-import { type ApiResponse } from '@tmlmobilidade/types';
+import type { HubV1ApiStop } from '@tmlmobilidade/go-types-hub';
+import { getGoHubUrl, type GoHubResponse } from '@/utils/go-hub';
 import { type FeatureCollection, type Point } from 'geojson';
 import { createContext, type PropsWithChildren, useCallback, useContext, useMemo } from 'react';
 import useSWR from 'swr';
@@ -16,12 +14,12 @@ import useSWR from 'swr';
 
 interface StopsContextState {
 	actions: {
-		getStopById: (stopId: string) => HubStop | undefined
+		getStopById: (stopId: string) => HubV1ApiStop | undefined
 		getStopByIdGeoJsonFC: (stopId: string) => FeatureCollection<Point, MapOverlayStopsGeoJsonProperties> | undefined
 		getStopLocationById: (stopId: string) => string | undefined
 	}
 	data: {
-		stops: HubStop[]
+		stops: HubV1ApiStop[]
 	}
 	flags: {
 		loading: boolean
@@ -46,24 +44,30 @@ export const StopsContextProvider = ({ children }: PropsWithChildren) => {
 	//
 
 	//
-	// A. Setup variables
-
-	const locationsContext = useLocationsContext();
-
-	//
 	// A. Fetch data
 
-	const { data: allStopsResponse, isLoading: allStopsLoading } = useSWR<ApiResponse<HubStop[]>, Error>(`${getServiceUrl('go_api_url')}/hub/api/v1/network/stops`);
-	const allStopsData = useFilterByAgencyIds(allStopsResponse, { dataType: 'stop' }).data ?? [];
+	const { data: allStopsResponse, isLoading: allStopsLoading } = useSWR<GoHubResponse<HubV1ApiStop[]>, Error>(getGoHubUrl('network', 'stops'));
+	const allStopsData = useMemo(() => allStopsResponse?.data.map(stop => ({
+		...stop,
+		line_ids: stop.line_ids.map(normalizeReferenceId),
+	})) ?? [], [allStopsResponse]);
 
 	//
 	// B. Handle actions
 
-	const getStopById = useCallback((stopId: string): HubStop | undefined => {
-		return allStopsData.find((stop) => {
-			return stop._id.toString() === stopId;
-		});
+	const stopsById = useMemo(() => {
+		const entries = new Map(allStopsData.map(stop => [stop._id, stop]));
+		for (const stop of allStopsData) {
+			for (const id of stop.legacy_ids) {
+				if (id && !entries.has(id)) entries.set(id, stop);
+			}
+		}
+		return entries;
 	}, [allStopsData]);
+
+	const getStopById = useCallback((stopId: string): HubV1ApiStop | undefined => {
+		return stopsById.get(stopId);
+	}, [stopsById]);
 
 	const getStopByIdGeoJsonFC = useCallback((stopId: string): FeatureCollection<Point, MapOverlayStopsGeoJsonProperties> | undefined => {
 		const foundStop = getStopById(stopId);
@@ -78,12 +82,8 @@ export const StopsContextProvider = ({ children }: PropsWithChildren) => {
 	const getStopLocationById = useCallback((stopId: string): string | undefined => {
 		const foundStop = getStopById(stopId);
 		if (!foundStop) return;
-		// Find municipality and locality
-		const foundMunicipality = locationsContext.actions.getMunicipalityById(foundStop.municipality_id);
-		const foundLocality = locationsContext.actions.getLocalityById(foundStop.locality_id ?? '');
-		// Format the location name
-		return formatStopLocation(foundLocality?.name, foundMunicipality?.name);
-	}, [getStopById, locationsContext.actions]);
+		return formatStopLocation(foundStop.locality_name ?? undefined, foundStop.municipality_name);
+	}, [getStopById]);
 
 	//
 	// C. Define context value

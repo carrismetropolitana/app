@@ -1,6 +1,6 @@
 /* * */
 
-import { unixTimeStampSchema } from '@tmlmobilidade/types';
+import { UnixTimestampSchema } from '@tmlmobilidade/types';
 import { z } from 'zod';
 
 /* * */
@@ -11,7 +11,7 @@ export const DeviceSchema = z.object({
 	device_id: z.string(),
 	name: z.string().nullable().default(null),
 	push_token: z.string().nullable().default(null),
-	seen_last_at: unixTimeStampSchema.nullable().default(null),
+	seen_last_at: UnixTimestampSchema.nullable().default(null),
 });
 
 export type Device = z.infer<typeof DeviceSchema>;

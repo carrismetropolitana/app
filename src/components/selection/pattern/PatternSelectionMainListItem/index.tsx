@@ -4,7 +4,7 @@ import { ListSectionItem } from '@/components/list/ListSectionItem';
 import { type PatternSelectionProps } from '@/components/selection/pattern/PatternSelection';
 import { useStopsContext } from '@/contexts/Stops.context';
 import { useSystemVariables } from '@/theme/global';
-import { type HubPattern } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiPattern } from '@tmlmobilidade/go-types-hub';
 import { IconCheck } from '@tabler/icons-react-native';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 
 interface PatternSelectionMainListItemProps extends Pick<PatternSelectionProps, 'onSelect' | 'replaceChevron'> {
 	isSelected?: boolean
-	item: HubPattern
+	item: HubV1ApiPattern
 }
 
 /* * */

@@ -43,19 +43,19 @@ export function ArrivalRow({ data }: ArrivalRowProps) {
 		const foundLine = linesContext.actions.getLineDataById(data.line_id);
 		// Return found line
 		return foundLine;
-	}, [data]);
+	}, [data, linesContext.actions]);
 
 	//
 	// C. Handle actions
 
 	const handleRealtimePress = () => {
 		if (!data.vehicle_id) return;
-		router.push(`/(modals)/(vehicle-modal)/${data.vehicle_id}`);
+		router.push({ params: { vehicle_id: data.vehicle_id }, pathname: '/(modals)/(vehicle-modal)/[vehicle_id]' });
 	};
 
 	const handleScheduledPress = () => {
 		if (!data.trip_id) return;
-		router.push(`/(modals)/(line-modal)/${data.line_id}?pattern_id=${data.pattern_id}`);
+		router.push({ params: { line_id: data.line_id, pattern_id: data.pattern_id }, pathname: '/(modals)/(line-modal)/[line_id]' });
 	};
 
 	//

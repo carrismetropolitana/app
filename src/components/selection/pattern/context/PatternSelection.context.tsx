@@ -2,7 +2,7 @@
 
 import { useLinesContext } from '@/contexts/Lines.context';
 import { Dates } from '@tmlmobilidade/dates';
-import {type HubPattern } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiPattern } from '@tmlmobilidade/go-types-hub';
 import { createContext, type PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
 
 /* * */
@@ -16,7 +16,7 @@ interface PatternSelectionContextProviderProps {
 
 interface PatternSelectionContextState {
 	data: {
-		available: HubPattern[]
+		available: HubV1ApiPattern[]
 	}
 	flags: {
 		loading: boolean
@@ -46,7 +46,7 @@ export const PatternSelectionContextProvider = ({ children, selectedLineId, sele
 	const linesContext = useLinesContext();
 
 	const [isLoading, setIsLoading] = useState(false);
-	const [availablePatternsData, setAvailablePatternsData] = useState<HubPattern[]>([]);
+	const [availablePatternsData, setAvailablePatternsData] = useState<HubV1ApiPattern[]>([]);
 
 	//
 	// B. Transform data
@@ -60,7 +60,7 @@ export const PatternSelectionContextProvider = ({ children, selectedLineId, sele
 		(async () => {
 			if (!selectedLineData) return;
 			setIsLoading(true);
-			const fetchResult: HubPattern[] = [];
+			const fetchResult: HubV1ApiPattern[] = [];
 			for (const patternId of selectedLineData.pattern_ids) {
 				const validPatternData = await linesContext.actions.getValidPatternVersionForOperationalDate(patternId, selectedOperationalDate?.operational_date_int);
 				if (validPatternData) fetchResult.push(validPatternData);

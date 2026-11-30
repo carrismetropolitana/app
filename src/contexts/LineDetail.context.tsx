@@ -2,7 +2,8 @@
 
 import { useLinesContext } from "@/contexts/Lines.context";
 import { useOperationalDateContext } from "@/contexts/OperationalDate.context";
-import { HubLine, HubPattern,HubRoute,HubShape,HubWaypoint } from "@tmlmobilidade/go-types-public-info";
+import { normalizeReferenceId } from "@/utils/alerts";
+import type { HubV1ApiLine, HubV1ApiPattern, HubV1ApiPatternWaypoint, HubV1ApiRoute } from "@tmlmobilidade/go-types-hub";
 import {createContext,PropsWithChildren,useCallback,useContext,useEffect,useMemo, useState } from "react";
 
 /* * */
@@ -14,15 +15,14 @@ interface LineDetailContextState {
         selectWaypointId: (stopId?: string, stopSequence?: number) => void;
     };
     data: {
-        available_patterns: HubPattern[];
-        available_routes: HubRoute[];
-        selected_line: HubLine | undefined;
+        available_patterns: HubV1ApiPattern[];
+        available_routes: HubV1ApiRoute[];
+        selected_line: HubV1ApiLine | undefined;
         selected_line_id: string | undefined;
-        selected_pattern: HubPattern | undefined;
+        selected_pattern: HubV1ApiPattern | undefined;
         selected_pattern_id: string | undefined;
-        selected_shape: HubShape | undefined;
         selected_trip_ids: string[] | undefined;
-        selected_waypoint: undefined | HubWaypoint;
+        selected_waypoint: undefined | HubV1ApiPatternWaypoint;
     };
     flags: {
         loading: boolean;
@@ -52,12 +52,10 @@ export const LineDetailContextProvider = ({children,initialPatternId,initialTrip
     const linesContext = useLinesContext();
     const operationalDateContext = useOperationalDateContext();
     const [isLoading, setIsLoading] = useState<boolean>(false);
-    const [availablePatternsData, setAvailablePatternsData] = useState<HubPattern[]>([]);
+    const [availablePatternsData, setAvailablePatternsData] = useState<HubV1ApiPattern[]>([]);
     const [selectedPatternId, setSelectedPatternId] = useState<string | undefined>(initialPatternId);
     const [selectedTripIds, setSelectedTripIds] = useState<string[] | undefined>(initialTripIds);
-    const [selectedPatternData, setSelectedPatternData] = useState<HubPattern | undefined>();
-    const [selectedWaypointData, setSelectedWaypointData] = useState<undefined | HubWaypoint>();
-    const [selectedShapeData, setSelectedShapeData] = useState<HubShape | undefined>();
+    const [selectedWaypointData, setSelectedWaypointData] = useState<undefined | HubV1ApiPatternWaypoint>();
 
     //
     // B. Transform data
@@ -72,52 +70,39 @@ export const LineDetailContextProvider = ({children,initialPatternId,initialTrip
         return (linesContext.data?.routes.filter((route) => selectedLineData.route_ids.includes(route._id)) ?? []);
     }, [linesContext.data?.routes, selectedLineData]);
     
-    useEffect(() => {
-        (async () => {
-            if (!selectedLineData) return;
-            if (!operationalDateContext.data.selected_date) return;
-            setIsLoading(true);
-            const fetchResult: HubPattern[] = [];
-            for (const patternId of selectedLineData.pattern_ids) {
-                const validPatternData = await linesContext.actions.getValidPatternVersionForOperationalDate(patternId, operationalDateContext.data.selected_date.operational_date_int);
-                if (validPatternData) fetchResult.push(validPatternData);
-            }
+    const selectedOperationalDate = operationalDateContext.data.selected_date?.operational_date_int;
+    const getPattern = linesContext.actions.getValidPatternVersionForOperationalDate;
 
-            const sortedPatterns = fetchResult.sort((a, b) => String(a._id).localeCompare(String(b._id)));
-            setAvailablePatternsData(sortedPatterns);
-            setSelectedPatternId(currentPatternId => {
-                const isCurrentPatternValid = currentPatternId && sortedPatterns.some(pattern => String(pattern._id) === currentPatternId);
-                return isCurrentPatternValid ? currentPatternId : sortedPatterns[0]?._id;
-            });
-            setIsLoading(false);
-        })();
-    }, [linesContext.actions, operationalDateContext.data.selected_date, selectedLineData]);
-    
     useEffect(() => {
-        (async () => {
-            try {
-                // Skip if no pattern id or no operational date
-                if (!selectedPatternId || !operationalDateContext.data.selected_date?.operational_date_int) {
-                    setSelectedPatternData(undefined);
-                    setSelectedShapeData(undefined);
-                    return;
-                }
-                setSelectedPatternData(undefined);
-                setSelectedShapeData(undefined);
-                // Get current pattern version for the selected operational date
-                const validPatternData = await linesContext.actions.getValidPatternVersionForOperationalDate(selectedPatternId, operationalDateContext.data.selected_date.operational_date_int);
-                if (!validPatternData) return;
-                setSelectedPatternData(validPatternData);
-                // Skip if no shape id
-                if (!validPatternData.shape_id) return;
-                // Fetch shape data
-                const shapeData = await linesContext.actions.getShapeDataById(validPatternData.shape_id);
-                setSelectedShapeData(shapeData);
-            } catch (err) {
-                console.error(err);
-            }
-        })();
-    }, [linesContext.actions, operationalDateContext.data.selected_date, selectedPatternId]);
+        setAvailablePatternsData([]);
+        setSelectedWaypointData(undefined);
+        if (!selectedLineData || !selectedOperationalDate) {
+            setIsLoading(false);
+            return;
+        }
+
+        let cancelled = false;
+        setIsLoading(true);
+        void Promise.all(selectedLineData.pattern_ids.map(patternId => getPattern(patternId, selectedOperationalDate)))
+            .then((patterns) => {
+                if (cancelled) return;
+                const sortedPatterns = patterns.filter(pattern => !!pattern).sort((a, b) => a._id.localeCompare(b._id));
+                setAvailablePatternsData(sortedPatterns);
+                setSelectedPatternId((currentId) => {
+                    const currentPattern = sortedPatterns.find(pattern => pattern._id === currentId
+                        || (!currentId?.startsWith('[') && normalizeReferenceId(pattern._id) === currentId));
+                    return currentPattern?._id ?? sortedPatterns[0]?._id;
+                });
+            })
+            .finally(() => {
+                if (!cancelled) setIsLoading(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [getPattern, selectedLineData, selectedOperationalDate]);
+
+    const selectedPatternData = availablePatternsData.find(pattern => pattern._id === selectedPatternId);
 
     //
     // D. Handle actions
@@ -156,7 +141,6 @@ export const LineDetailContextProvider = ({children,initialPatternId,initialTrip
                 selected_line_id: lineId,
                 selected_pattern: selectedPatternData,
                 selected_pattern_id: selectedPatternId,
-                selected_shape: selectedShapeData,
                 selected_trip_ids: selectedTripIds,
                 selected_waypoint: selectedWaypointData,
             },
@@ -164,7 +148,7 @@ export const LineDetailContextProvider = ({children,initialPatternId,initialTrip
                 loading: isLoading,
             },
         }),
-        [selectWaypointId,availablePatternsData,availableRoutesData,selectedLineData,lineId,selectedPatternData,selectedPatternId,selectedShapeData,selectedTripIds,selectedWaypointData,isLoading]);
+        [selectWaypointId,availablePatternsData,availableRoutesData,selectedLineData,lineId,selectedPatternData,selectedPatternId,selectedTripIds,selectedWaypointData,isLoading]);
 
     //
     // F. Render components

@@ -6,7 +6,7 @@ import { ListSectionItem } from '@/components/list/ListSectionItem';
 import { ListTitle } from '@/components/list/ListTitle';
 import { useLineSelectionContext } from '@/components/selection/line/context/LineSelection.context';
 import { type LineSelectionProps } from '@/components/selection/line/LineSelection';
-import { type HubLine } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiLine } from '@tmlmobilidade/go-types-hub';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SectionList, View } from 'react-native';
@@ -53,7 +53,7 @@ export function LineSelectionMainList({ onSelect, replaceChevron }: LineSelectio
 	//
 	// C. Render components
 
-	const renderSectionItem = ({ index, item }: { index: number, item: HubLine }) => {
+	const renderSectionItem = ({ index, item }: { index: number, item: HubV1ApiLine }) => {
 		return (
 			<ListSectionItem
 				key={item._id}

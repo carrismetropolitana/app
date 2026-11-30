@@ -32,11 +32,6 @@ export const useStyles = () => {
 			paddingTop: 5,
 			width: '100%',
 		},
-		facilitiesWrapper: {
-			flexDirection: 'row',
-			gap: 10,
-			width: '100%',
-		},
 		location: {
 			color: systemVariables.text[300],
 			fontSize: 20,

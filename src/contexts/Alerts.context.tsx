@@ -2,23 +2,21 @@
 
 import { normalizeReferenceId } from '@/utils/alerts';
 import { getBaseGeoJsonFeatureCollection } from '@/utils/map.utils';
-import { useFilterByAgencyIds, getAgencyIdFromPrefixedId } from '@/hooks/useFilterByAgencyIds';
-import { type HubAlert } from '@tmlmobilidade/go-types-public-info';
-import { type ApiResponse } from '@tmlmobilidade/types';
+import { getGoHubUrl, type GoHubResponse } from '@/utils/go-hub';
+import type { HubV1ApiAlert } from '@tmlmobilidade/go-types-hub';
 import { createContext, type PropsWithChildren, useContext, useMemo } from 'react';
 import useSWR from 'swr';
-import { getServiceUrl } from '@/settings/service-urls';
 
 /* * */
 
 interface AlertsContextState {
 	actions: {
-		getAlertById: (alertId: string) => HubAlert | null
-		getAlertsByLineId: (lineId: string) => HubAlert[]
-		getAlertsByStopId: (stopId: string) => HubAlert[]
+		getAlertById: (alertId: string) => HubV1ApiAlert | null
+		getAlertsByLineId: (lineId: string) => HubV1ApiAlert[]
+		getAlertsByStopId: (stopId: string) => HubV1ApiAlert[]
 	}
 	data: {
-		alerts: HubAlert[]
+		alerts: HubV1ApiAlert[]
 		fc: GeoJSON.FeatureCollection<GeoJSON.Geometry, GeoJSON.GeoJsonProperties>
 	}
 	flags: {
@@ -47,45 +45,40 @@ export function AlertsContextProvider({ children }: PropsWithChildren) {
 	//
 	// A. Fetch data
 
-	const { data: alertsResponse, isLoading: allAlertsLoading } = useSWR<ApiResponse<HubAlert[]>, Error>(`${getServiceUrl('go_api_url')}/hub/api/v1/alerts`, { refreshInterval: 180000 }); // 3 minutes
-	const filteredAlertsData = useFilterByAgencyIds(alertsResponse, {
-		getAgencyIds: (alertData) => [
-			alertData.agency_id,
-			...alertData.references.flatMap(reference => [reference.parent_id, ...reference.child_ids].map(getAgencyIdFromPrefixedId)),
-		].filter((agencyId): agencyId is string => Boolean(agencyId)),
-	}).data ?? [];
+	const { data: alertsResponse, error, isLoading: allAlertsLoading } = useSWR<GoHubResponse<HubV1ApiAlert[]>, Error>(getGoHubUrl('alerts'), { refreshInterval: 180_000 });
+	const alerts = alertsResponse?.data ?? [];
 
 	//
 	// B. Transform data
 
 	const dataFeatureCollectionState = useMemo(() => {
 		const collection = getBaseGeoJsonFeatureCollection();
-		filteredAlertsData.forEach((item) => {
+		alerts.forEach((item) => {
 			const alertFC = transformAlertDataIntoGeoJsonFeature(item);
 			if (alertFC) collection.features.push(alertFC);
 		});
 		return collection;
-	}, [filteredAlertsData]);
+	}, [alerts]);
 
 	//
 	// C. Handle actions
 
-	const getAlertById = (alertId: string): HubAlert | null => {
-		return filteredAlertsData.find(item => item._id === alertId) || null;
+	const getAlertById = (alertId: string): HubV1ApiAlert | null => {
+		return alerts.find(item => item._id === alertId) || null;
 	};
 
-	const getAlertsByLineId = (lineId: string): HubAlert[] => {
+	const getAlertsByLineId = (lineId: string): HubV1ApiAlert[] => {
 		const normalizedLineId = normalizeReferenceId(lineId);
-		return filteredAlertsData.filter((item) => {
+		return alerts.filter((item) => {
 			if (item.reference_type === 'lines') return item.references.some(reference => normalizeReferenceId(reference.parent_id) === normalizedLineId);
 			if (item.reference_type === 'stops') return item.references.some(reference => reference.child_ids.some(childId => normalizeReferenceId(childId) === normalizedLineId));
 			return false;
 		});
 	};
 
-	const getAlertsByStopId = (stopId: string): HubAlert[] => {
+	const getAlertsByStopId = (stopId: string): HubV1ApiAlert[] => {
 		const normalizedStopId = normalizeReferenceId(stopId);
-		return filteredAlertsData.filter((item) => {
+		return alerts.filter((item) => {
 			if (item.reference_type === 'stops') return item.references.some(reference => normalizeReferenceId(reference.parent_id) === normalizedStopId);
 			if (item.reference_type === 'lines') return item.references.some(reference => reference.child_ids.some(childId => normalizeReferenceId(childId) === normalizedStopId));
 			return false;
@@ -102,11 +95,11 @@ export function AlertsContextProvider({ children }: PropsWithChildren) {
 			getAlertsByStopId,
 		},
 		data: {
-			alerts: filteredAlertsData,
+			alerts: alerts,
 			fc: dataFeatureCollectionState,
 		},
 		flags: {
-			error: undefined,
+			error,
 			isLoading: allAlertsLoading,
 		},
 	};
@@ -123,7 +116,7 @@ export function AlertsContextProvider({ children }: PropsWithChildren) {
 
 /* * */
 
-export function transformAlertDataIntoGeoJsonFeature(alertData: HubAlert): GeoJSON.Feature<GeoJSON.Point, GeoJSON.GeoJsonProperties> | null {
+export function transformAlertDataIntoGeoJsonFeature(alertData: HubV1ApiAlert): GeoJSON.Feature<GeoJSON.Point, GeoJSON.GeoJsonProperties> | null {
 	if (!alertData.coordinates || alertData.coordinates.length !== 2 || !alertData.coordinates.every(Number.isFinite)) return null;
 
 	return {

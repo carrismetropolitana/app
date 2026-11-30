@@ -1,7 +1,7 @@
 /* * */
 
 import { LicensePlate } from '@/components/vehicles/common/LicensePlate';
-import { type HubVehicleMetadata } from '@/types/vehicles.types';
+import type { HubV1ApiVehicleMetadata } from '@tmlmobilidade/go-types-hub';
 import { Text, View } from 'react-native';
 
 import { useStyles } from './styles';
@@ -9,7 +9,7 @@ import { useStyles } from './styles';
 /* * */
 
 interface VehiclesDetailOverviewMetadataProps {
-	metadata?: HubVehicleMetadata | null
+	metadata?: HubV1ApiVehicleMetadata | null
 }
 
 /* * */

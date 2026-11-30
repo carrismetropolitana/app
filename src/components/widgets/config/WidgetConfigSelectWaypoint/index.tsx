@@ -6,17 +6,17 @@ import { WidgetConfigSelectWaypointModal } from '@/components/widgets/config/Wid
 import { useStopsContext } from '@/contexts/Stops.context';
 import { useSystemVariables } from '@/theme/global';
 import { IconArrowLoopRight, IconArrowsRightLeft } from '@tabler/icons-react-native';
-import { type HubWaypoint } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiPatternWaypoint } from '@tmlmobilidade/go-types-hub';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 /* * */
 
 interface WidgetConfigSelectWaypointProps {
-	availableWaypoints?: HubWaypoint[]
+	availableWaypoints?: HubV1ApiPatternWaypoint[]
 	description?: string
-	onSelectWaypoint: (waypoint: HubWaypoint) => void
-	selectedWaypoint?: HubWaypoint
+	onSelectWaypoint: (waypoint: HubV1ApiPatternWaypoint) => void
+	selectedWaypoint?: HubV1ApiPatternWaypoint
 	title?: string
 }
 
@@ -50,7 +50,7 @@ export function WidgetConfigSelectWaypoint({ availableWaypoints, description, on
 	//
 	// B. Handle actions
 
-	const handleSelectWaypoint = (waypoint: HubWaypoint) => {
+	const handleSelectWaypoint = (waypoint: HubV1ApiPatternWaypoint) => {
 		onSelectWaypoint(waypoint);
 		setModalVisible(false);
 	};

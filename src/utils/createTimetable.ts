@@ -1,7 +1,7 @@
 /* * */
 
 import type { Timetable } from '@/types/timetables.types';
-import type { HubPattern, HubRoute } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiPattern, HubV1ApiRoute } from '@tmlmobilidade/go-types-hub';
 
 /* * */
 
@@ -17,7 +17,7 @@ import type { HubPattern, HubRoute } from '@tmlmobilidade/go-types-public-info';
  * @param operationalDate The day for which the timetable will be composed.
  * @returns The timetable for the given patterns and stop.
  */
-export default function createTimetable(primaryPatternGroup: HubPattern, secondaryPatternGroups: HubPattern[], mentionedRoutes: HubRoute[], stopId: string, stopSequence: number, operationalDate: string): Timetable {
+export default function createTimetable(primaryPatternGroup: HubV1ApiPattern, secondaryPatternGroups: HubV1ApiPattern[], mentionedRoutes: HubV1ApiRoute[], stopId: string, stopSequence: number, operationalDate: number): Timetable {
 	//
 
 	// 1.
@@ -33,14 +33,14 @@ export default function createTimetable(primaryPatternGroup: HubPattern, seconda
 	// Extract the currently valid Pattern Group from the primary and secondary patterns.
 	// To check if a pattern is valid for the given date, we need to check if the date is included in the pattern's dates array.
 
-	const validSecondaryPatternGroups: HubPattern[] = secondaryPatternGroups.filter(patternGroup => patternGroup.valid_on.includes(operationalDate) && patternGroup.direction_id === primaryPatternGroup.direction_id);
+	const validSecondaryPatternGroups: HubV1ApiPattern[] = secondaryPatternGroups.filter(patternGroup => patternGroup.valid_on.some(date => date === operationalDate) && patternGroup.direction_id === primaryPatternGroup.direction_id);
 
 	// 3.
 	// Create the timetable for the primary pattern first
 
 	primaryPatternGroup.trips.forEach((trip) => {
 		// Check if the trip is valid for the given operational day
-		if (!trip.valid_on.includes(operationalDate)) return;
+		if (!trip.valid_on.some(date => date === operationalDate)) return;
 		// Find the schedule for the given Stop ID and Stop Sequence
 		trip.schedule.forEach((schedule) => {
 			// Skip if the schedule is not for the given stop and sequence combination
@@ -70,7 +70,7 @@ export default function createTimetable(primaryPatternGroup: HubPattern, seconda
 		// For each trip in the pattern group
 		patternGroup.trips.forEach((trip) => {
 			// Check if the trip is valid for the given operational day
-			if (!trip.valid_on.includes(operationalDate)) return;
+			if (!trip.valid_on.some(date => date === operationalDate)) return;
 			// Find the schedule for the given Stop ID and Stop Sequence
 			trip.schedule.forEach((schedule) => {
 				// Skip if the schedule is not for the given stop and sequence combination

@@ -3,6 +3,7 @@
 import { WaypointSpineMarker } from '@/components/lines/waypoints/WaypointSpineMarker';
 import { useAccountContext } from '@/contexts/Account.context';
 import { useDebugContext } from '@/contexts/Debug.context';
+import { useStopsContext } from '@/contexts/Stops.context';
 import { View } from 'react-native';
 
 import { useStyles } from './styles';
@@ -32,11 +33,12 @@ export function WaypointSpine({ backgroundColor, foregroundColor, isFirstStop, i
 
 	const accountContext = useAccountContext();
 	const debugContext = useDebugContext();
+	const stopsContext = useStopsContext();
 
 	//
 	// B. Transform data
 
-	const isFavoriteStop = accountContext.data.account?.favorites.stop_ids.includes(stopId);
+	const isFavoriteStop = accountContext.data.account?.favorites.stop_ids.some(id => stopsContext.actions.getStopById(id)?._id === stopId);
 
 	//
 	// C. Render components

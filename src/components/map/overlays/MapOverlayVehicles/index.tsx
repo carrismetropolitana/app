@@ -2,7 +2,7 @@
 
 import { getBaseGeoJsonFeatureCollection } from '@/core-replica';
 import { GeoJSONSource, Layer, type PressEventWithFeatures } from '@maplibre/maplibre-react-native';
-import { type HubVehiclePosition } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiVehiclePosition } from '@tmlmobilidade/go-types-hub';
 import { type Feature, type FeatureCollection, type Point } from 'geojson';
 import { type NativeSyntheticEvent } from 'react-native';
 
@@ -126,7 +126,7 @@ export function MapOverlayVehicles({ belowLayerId, onVehiclePress, vehiclesDataF
 
 /* * */
 
-export function transformVehicleDataIntoGeoJsonFeature(vehicleData: HubVehiclePosition, contactless = false): Feature<Point, MapOverlayVehiclesGeoJsonProperties> | undefined {
+export function transformVehicleDataIntoGeoJsonFeature(vehicleData: HubV1ApiVehiclePosition, contactless = false): Feature<Point, MapOverlayVehiclesGeoJsonProperties> | undefined {
 	// Validate input
 	if (!Number.isFinite(vehicleData.longitude)) return;
 	if (!Number.isFinite(vehicleData.latitude)) return;

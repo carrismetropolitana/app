@@ -1,7 +1,7 @@
 /* * */
 
 import { useStopsContext } from '@/contexts/Stops.context';
-import { type HubWaypoint, type HubLine } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiLine, HubV1ApiPatternWaypoint } from '@tmlmobilidade/go-types-hub';
 import { WidgetSmartNotification } from '@/schemas/widgets';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,9 +14,9 @@ import { useStyles } from './styles';
 interface WidgetSmartNotificationConfigWarningProps {
 	selectedDistance: number
 	selectedEndTime: number
-	selectedLine?: HubLine
+	selectedLine?: HubV1ApiLine
 	selectedStartTime: number
-	selectedWaypoint?: HubWaypoint
+	selectedWaypoint?: HubV1ApiPatternWaypoint
 	selectedWeekdays: WidgetSmartNotification['properties']['weekdays'][number][]
 }
 

@@ -4,7 +4,7 @@ import { LineBadge } from '@/components/lines/LineBadge';
 import { useAccessibilityContext } from '@/contexts/Accessibility.context';
 import { useAccountContext } from '@/contexts/Account.context';
 import { useLinesContext } from '@/contexts/Lines.context';
-import { type HubLine } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiLine } from '@tmlmobilidade/go-types-hub';
 import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -33,7 +33,7 @@ export function HomeScreenFavoriteLinesBar() {
 	// B. Transform data
 
 	const favoriteLinesData = useMemo(() => {
-		const result: HubLine[] = [];
+		const result: HubV1ApiLine[] = [];
 		accountContext.data.account?.favorites.line_ids.forEach((lineId) => {
 			const foundLineData = linesContext.actions.getLineDataById(lineId);
 			if (foundLineData) result.push(foundLineData);

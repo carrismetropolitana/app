@@ -26,6 +26,7 @@
   "dependencies": {
     "@amplitude/analytics-react-native": "1.6.9",
     "@expo/vector-icons": "15.1.1",
+    "@googlemaps/polyline-codec": "1.0.28",
     "@gorhom/bottom-sheet": "5.2.14",
     "@helperkits/timer": "20240627.34.23",
     "@maplibre/maplibre-react-native": "11.3.6",
@@ -83,9 +84,8 @@
     "@react-native-community/cli": "20.2.0",
     "@tmlmobilidade/dates": "20260807.1021.39",
     "@tmlmobilidade/eslint": "20260807.1021.39",
-    "@tmlmobilidade/geo": "20260807.1021.39",
     "@tmlmobilidade/go-types-gtfs-rt": "*",
-    "@tmlmobilidade/go-types-public-info": "20260807.1021.39",
+    "@tmlmobilidade/go-types-hub": "20261125.1234.50",
     "@tmlmobilidade/types": "20260807.1021.39",
     "@types/geojson": "7946.0.16",
     "@types/luxon": "3.7.3",

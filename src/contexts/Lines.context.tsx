@@ -1,31 +1,28 @@
 /* * */
 
-
-import type { HubLine, HubPattern, HubRoute, HubShape } from '@tmlmobilidade/go-types-public-info';
-import { type ApiResponse, type OperationalDateInt, validateOperationalDateInt } from '@tmlmobilidade/types';
-
-import { useFilterByAgencyIds } from '@/hooks/useFilterByAgencyIds';
-import { getServiceUrl } from '@/settings/service-urls';
-import { createContext, type PropsWithChildren, useCallback, useContext, useMemo, useState } from 'react';
-import  { Dates } from '@tmlmobilidade/dates';
+import { normalizeReferenceId } from '@/utils/alerts';
+import { getGoHubUrl, type GoHubResponse } from '@/utils/go-hub';
+import { Dates } from '@tmlmobilidade/dates';
+import type { HubV1ApiLine, HubV1ApiPattern, HubV1ApiRoute } from '@tmlmobilidade/go-types-hub';
+import { type OperationalDateInt } from '@tmlmobilidade/types';
+import { createContext, type PropsWithChildren, useCallback, useContext, useMemo, useRef } from 'react';
 import useSWR from 'swr';
 
 /* * */
 
+const NETWORK_REFRESH_INTERVAL = 900_000;
+
 interface LinesContextState {
 	actions: {
-		getLineDataById: (lineId: string) => HubLine | undefined
-		getPatternDataById: (patternId: string) => Promise<HubPattern[] | undefined>
-		getPatternVersionById: (patternId: string, version: string) => Promise<HubPattern | undefined>
-		getRouteDataById: (routeId: string) => HubRoute | undefined
-		getShapeDataById: (shapeId: string) => Promise<HubShape | undefined>
-		getValidPatternVersionForOperationalDate: (patternId: string, operationalDate?: OperationalDateInt) => Promise<HubPattern | undefined>
+		getLineDataById: (lineId: string) => HubV1ApiLine | undefined
+		getPatternDataById: (patternId: string) => Promise<HubV1ApiPattern[] | undefined>
+		getPatternVersionById: (patternId: string, version: string) => Promise<HubV1ApiPattern | undefined>
+		getRouteDataById: (routeId: string) => HubV1ApiRoute | undefined
+		getValidPatternVersionForOperationalDate: (patternId: string, operationalDate?: OperationalDateInt) => Promise<HubV1ApiPattern | undefined>
 	}
 	data: {
-		lines: HubLine[]
-		patterns_cache: Record<string, HubPattern[]>
-		routes: HubRoute[]
-		shapes_cache: Record<string, HubShape>
+		lines: HubV1ApiLine[]
+		routes: HubV1ApiRoute[]
 	}
 	flags: {
 		loading: boolean
@@ -52,47 +49,59 @@ export const LinesContextProvider = ({ children }: PropsWithChildren) => {
 	//
 	// A. Setup variables
 
-	const [patternsCache, setPatternsCache] = useState<Record<string, HubPattern[]>>({});
-	const [shapesCache, setShapesCache] = useState<Record<string, HubShape>>({});
+	const patternsCache = useRef(new Map<string, { requestedAt: number, request: Promise<HubV1ApiPattern[] | undefined> }>());
 
 	//
 	// B. Fetch data
 
-	const { data: linesResponse, isLoading: allLinesLoading } = useSWR<ApiResponse<HubLine[]>, Error>(`${getServiceUrl('go_api_url')}/hub/api/v1/network/lines`, { refreshInterval: 900000 }); // 15 minutes
-	const { data: routesResponse, isLoading: allRoutesLoading } = useSWR<ApiResponse<HubRoute[]>, Error>(`${getServiceUrl('go_api_url')}/hub/api/v1/network/routes`, { refreshInterval: 900000 }); // 15 minutes
+	const { data: linesResponse, isLoading: allLinesLoading } = useSWR<GoHubResponse<HubV1ApiLine[]>, Error>(getGoHubUrl('network', 'lines'), { refreshInterval: NETWORK_REFRESH_INTERVAL });
+	const { data: routesResponse, isLoading: allRoutesLoading } = useSWR<GoHubResponse<HubV1ApiRoute[]>, Error>(getGoHubUrl('network', 'routes'), { refreshInterval: NETWORK_REFRESH_INTERVAL });
 
-	const linesData = useFilterByAgencyIds(linesResponse, { dataType: 'line' }).data;
-	const routesData = useFilterByAgencyIds(routesResponse, { dataType: 'route' }).data;
+	const linesData = useMemo(() => linesResponse?.data.map(line => ({
+		...line,
+		_id: normalizeReferenceId(line._id),
+		short_name: normalizeReferenceId(line.short_name),
+	})) ?? [], [linesResponse]);
+	const routesData = useMemo(() => routesResponse?.data.map(route => ({
+		...route,
+		line_id: normalizeReferenceId(route.line_id),
+	})) ?? [], [routesResponse]);
+	const patternIdsByLegacyId = useMemo(() => new Map(linesData.flatMap(line => line.pattern_ids.map(id => [normalizeReferenceId(id), id]))), [linesData]);
 
 	//
 	// C. Handle actions
 
 	const getLineDataById = useCallback((lineId: string) => {
-		if (!linesData) return;
-		const normalizedLineId = lineId.replace(/^\[[^\]]+\]/, '');
-		return linesData.find(line => line._id === lineId || line._id === normalizedLineId);
+		return linesData.find(line => line._id === normalizeReferenceId(lineId));
 	}, [linesData]);
 
 	const getRouteDataById = useCallback((routeId: string) => {
-		if (!routesData) return;
 		return routesData.find(route => route._id === routeId);
 	}, [routesData]);
 
-	const getPatternDataById = useCallback(async (patternId: string): Promise<HubPattern[] | undefined> => {
-		// Check if pattern is in cache
-		if (patternsCache[patternId]) return patternsCache[patternId];
-		// If not, fetch pattern data
-		const response = await fetch(`${getServiceUrl('go_api_url')}/hub/api/v1/network/patterns/${patternId}`);
-		const responseData = await response.json();
-		const patternData = responseData?.data;
-		if (!patternData) return;
-		// Save pattern to cache
-		setPatternsCache(prev => ({ ...prev, [patternId]: patternData }));
-		// Return pattern data
-		return patternData;
-	}, [patternsCache]);
+	const getPatternDataById = useCallback((patternId: string): Promise<HubV1ApiPattern[] | undefined> => {
+		const id = patternIdsByLegacyId.get(patternId) ?? patternId;
+		const cachedRequest = patternsCache.current.get(id);
+		const requestedAt = Date.now();
+		if (cachedRequest && requestedAt - cachedRequest.requestedAt < NETWORK_REFRESH_INTERVAL) return cachedRequest.request;
 
-	const getPatternVersionById = useCallback(async (patternId: string, version: string): Promise<HubPattern | undefined> => {
+		const request = (async () => {
+			try {
+				const response = await fetch(getGoHubUrl('network', 'patterns', id));
+				if (response.ok) {
+					const { data }: GoHubResponse<HubV1ApiPattern[]> = await response.json();
+					if (Array.isArray(data) && data.length) return data;
+				}
+			} catch (error) {
+				console.error('Failed to fetch GO pattern', id, error);
+			}
+			if (patternsCache.current.get(id)?.requestedAt === requestedAt) patternsCache.current.delete(id);
+		})();
+		patternsCache.current.set(id, { requestedAt, request });
+		return request;
+	}, [patternIdsByLegacyId]);
+
+	const getPatternVersionById = useCallback(async (patternId: string, version: string): Promise<HubV1ApiPattern | undefined> => {
 		// Get pattern data
 		const patternData = await getPatternDataById(patternId);
 		if (!patternData) return;
@@ -103,17 +112,17 @@ export const LinesContextProvider = ({ children }: PropsWithChildren) => {
 		return versionData;
 	}, [getPatternDataById]);
 
-	const getValidPatternVersionForOperationalDate = useCallback(async (patternId: string, operationalDate?: OperationalDateInt): Promise<HubPattern | undefined> => {
+	const getValidPatternVersionForOperationalDate = useCallback(async (patternId: string, operationalDate?: OperationalDateInt): Promise<HubV1ApiPattern | undefined> => {
 		const selectedDate = operationalDate ? operationalDate : Dates.now('Europe/Lisbon').operational_date_int;
 		// Get pattern data
 		const patternData = await getPatternDataById(patternId);
 		if (!patternData?.length) return;
 		let closestDateSoFar: OperationalDateInt | null = null;
-		let patternGroupWithClosestDate: null | HubPattern = null;
+		let patternGroupWithClosestDate: null | HubV1ApiPattern = null;
 		for (const patternGroup of patternData) {
 			// Find the closest valid date
 			const closestDate = patternGroup.valid_on.reduce<OperationalDateInt | null>((acc, curr) => {
-				const currentDate = Number(curr) as OperationalDateInt;
+				const currentDate = curr;
 				if (selectedDate <= currentDate && (acc === null || currentDate < acc)) return currentDate;
 				return acc;
 			}, null);
@@ -126,20 +135,6 @@ export const LinesContextProvider = ({ children }: PropsWithChildren) => {
 		return patternGroupWithClosestDate ?? undefined;
 	}, [getPatternDataById]);
 
-	const getShapeDataById = useCallback(async (shapeId: string): Promise<HubShape | undefined> => {
-		// Check if shape is in cache
-		if (shapesCache[shapeId]) return shapesCache[shapeId];
-		// If not, fetch shape data
-		const response = await fetch(`${getServiceUrl('go_api_url')}/hub/api/v1/network/shapes/${shapeId}`);
-		const responseData = await response.json();
-		const shapeData = responseData?.data;
-		if (!shapeData) return;
-		// Save shape to cache
-		setShapesCache(prev => ({ ...prev, [shapeId]: shapeData }));
-		// Return shape data
-		return shapeData;
-	}, [shapesCache]);
-
 	//
 	// D. Define context value
 
@@ -149,19 +144,16 @@ export const LinesContextProvider = ({ children }: PropsWithChildren) => {
 			getPatternDataById,
 			getPatternVersionById,
 			getRouteDataById,
-			getShapeDataById,
 			getValidPatternVersionForOperationalDate,
 		},
 		data: {
-			lines: linesData ?? [],
-			patterns_cache: patternsCache,
-			routes: routesData ?? [],
-			shapes_cache: shapesCache,
+			lines: linesData,
+			routes: routesData,
 		},
 		flags: {
 			loading: allLinesLoading || allRoutesLoading,
 		},
-	}), [getLineDataById, getPatternDataById, getPatternVersionById, getRouteDataById, getShapeDataById, getValidPatternVersionForOperationalDate, linesData, patternsCache, routesData, shapesCache, allLinesLoading, allRoutesLoading]);
+	}), [getLineDataById, getPatternDataById, getPatternVersionById, getRouteDataById, getValidPatternVersionForOperationalDate, linesData, routesData, allLinesLoading, allRoutesLoading]);
 
 	//
 	// E. Render components

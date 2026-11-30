@@ -6,7 +6,7 @@ import { ListTitle } from '@/components/list/ListTitle';
 import { useStopSelectionContext } from '@/components/selection/stop/context/StopSelection.context';
 import { type StopSelectionProps } from '@/components/selection/stop/StopSelection';
  import { type StopWithDistance } from '@/schemas/stop-with-distance';
- import { type HubStop } from '@tmlmobilidade/go-types-public-info';
+ import type { HubV1ApiStop } from '@tmlmobilidade/go-types-hub';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SectionList, View } from 'react-native';
@@ -59,7 +59,7 @@ export function StopSelectionMainList({ onSelect, replaceChevron }: StopSelectio
 	//
 	// C. Render components
 
-	const renderSectionItem = ({ index, item, section }: { index: number, item: HubStop | StopWithDistance, section: { data: (HubStop | StopWithDistance)[], key: string, title: string } }) => {
+	const renderSectionItem = ({ index, item, section }: { index: number, item: HubV1ApiStop | StopWithDistance, section: { data: (HubV1ApiStop | StopWithDistance)[], key: string, title: string } }) => {
 		if (section.key === 'nearby') {
 			const nearbyItem = item as StopWithDistance;
 			return (

@@ -2,11 +2,10 @@
 
 import { type MapOverlayVehiclesGeoJsonProperties, transformVehicleDataIntoGeoJsonFeature } from '@/components/map/overlays/MapOverlayVehicles';
 import { getBaseGeoJsonFeatureCollection } from '@/core-replica';
-import { useFilterByAgencyIds } from '@/hooks/useFilterByAgencyIds';
 import { useVehicleMetadata } from '@/hooks/useVehicleMetadata';
-import { getServiceUrl } from '@/settings/service-urls';
-import { type HubVehiclePosition } from '@tmlmobilidade/go-types-public-info';
-import { type ApiResponse } from '@tmlmobilidade/types';
+import { normalizeReferenceId } from '@/utils/alerts';
+import { getGoHubUrl, type GoHubResponse } from '@/utils/go-hub';
+import type { HubV1ApiVehiclePosition } from '@tmlmobilidade/go-types-hub';
 import { type FeatureCollection, type Point } from 'geojson';
 
 import { createContext, type PropsWithChildren, useCallback, useContext, useMemo } from 'react';
@@ -16,19 +15,19 @@ import useSWR from 'swr';
 
 interface VehiclesContextState {
 	actions: {
-		getAllVehicles: () => undefined | HubVehiclePosition[]
+		getAllVehicles: () => undefined | HubV1ApiVehiclePosition[]
 		getAllVehiclesGeoJsonFC: () => FeatureCollection<Point, MapOverlayVehiclesGeoJsonProperties> | undefined
-		getVehicleById: (vehicleId: string) => undefined | HubVehiclePosition
+		getVehicleById: (vehicleId: string) => undefined | HubV1ApiVehiclePosition
 		getVehicleByIdGeoJsonFC: (vehicleId: string) => FeatureCollection<Point, MapOverlayVehiclesGeoJsonProperties> | undefined
-		getVehiclesByLineId: (lineId: string) => HubVehiclePosition[]
+		getVehiclesByLineId: (lineId: string) => HubV1ApiVehiclePosition[]
 		getVehiclesByLineIdGeoJsonFC: (lineId: string) => FeatureCollection<Point, MapOverlayVehiclesGeoJsonProperties> | undefined
-		getVehiclesByPatternId: (patternId: string) => HubVehiclePosition[]
+		getVehiclesByPatternId: (patternId: string) => HubV1ApiVehiclePosition[]
 		getVehiclesByPatternIdGeoJsonFC: (patternId: string) => FeatureCollection<Point, MapOverlayVehiclesGeoJsonProperties> | undefined
-		getVehiclesByTripId: (tripId: string) => HubVehiclePosition[]
+		getVehiclesByTripId: (tripId: string) => HubV1ApiVehiclePosition[]
 		getVehiclesByTripIdGeoJsonFC: (tripId: string) => FeatureCollection<Point, MapOverlayVehiclesGeoJsonProperties> | undefined
 	}
 	data: {
-		vehicles: HubVehiclePosition[]
+		vehicles: HubV1ApiVehiclePosition[]
 	}
 	flags: {
 		loading: boolean
@@ -55,32 +54,31 @@ export const VehiclesContextProvider = ({ children }: PropsWithChildren) => {
 	//
 	// A. Fetch data
 
-	const { data: allVehiclesResponse, isLoading: allVehiclesLoading } = useSWR<ApiResponse<HubVehiclePosition[]>, Error>(`${getServiceUrl('go_api_url')}/hub/api/v1/realtime/vehicles/positions`, { refreshInterval: 3_000 });
-	const agencyFilteredVehiclesData = useFilterByAgencyIds(allVehiclesResponse).data ?? [];
+	const { data: allVehiclesResponse, isLoading: allVehiclesLoading } = useSWR<GoHubResponse<HubV1ApiVehiclePosition[]>, Error>(getGoHubUrl('vehicles', 'positions'), { refreshInterval: 5_000 });
 	const vehicleMetadata = useVehicleMetadata();
 	const getVehicleMetadata = vehicleMetadata.actions.getMetadataForVehicleId;
 
 	const allVehiclesData = useMemo(() => {
-		return agencyFilteredVehiclesData.filter((vehicle) => {
+		return (allVehiclesResponse?.data ?? []).filter((vehicle) => {
 			if (Math.floor((vehicle.received_at ?? 0) / 1000) <= Math.floor(Date.now() / 1000) - 180) return false;
 			if (!Number.isFinite(vehicle.latitude) || !Number.isFinite(vehicle.longitude)) return false;
 			if (vehicle.latitude < 38 || vehicle.latitude > 39.5) return false;
 			if (vehicle.longitude < -10 || vehicle.longitude > -8) return false;
 			return true;
 		});
-	}, [agencyFilteredVehiclesData]);
+	}, [allVehiclesResponse]);
 
 	//
 	// B. Transform data
 
-	const transformVehicle = useCallback((vehicle: HubVehiclePosition) => {
+	const transformVehicle = useCallback((vehicle: HubV1ApiVehiclePosition) => {
 		return transformVehicleDataIntoGeoJsonFeature(vehicle, getVehicleMetadata(vehicle.vehicle_id)?.contactless ?? false);
 	}, [getVehicleMetadata]);
 
 	//
 	// C. Handle actions
 
-	const getVehicleById = useCallback((vehicleId: string): undefined | HubVehiclePosition => {
+	const getVehicleById = useCallback((vehicleId: string): undefined | HubV1ApiVehiclePosition => {
 		return allVehiclesData.find(vehicle => vehicle._id === vehicleId || vehicle.vehicle_id === vehicleId);
 	}, [allVehiclesData]);
 
@@ -93,7 +91,7 @@ export const VehiclesContextProvider = ({ children }: PropsWithChildren) => {
 		return collection;
 	}, [getVehicleById, transformVehicle]);
 
-	const getAllVehicles = useCallback((): undefined | HubVehiclePosition[] => {
+	const getAllVehicles = useCallback((): undefined | HubV1ApiVehiclePosition[] => {
 		return allVehiclesData;
 	}, [allVehiclesData]);
 
@@ -103,8 +101,8 @@ export const VehiclesContextProvider = ({ children }: PropsWithChildren) => {
 		return collection;
 	}, [allVehiclesData, transformVehicle]);
 
-	const getVehiclesByLineId = useCallback((lineId: string): HubVehiclePosition[] => {
-		return allVehiclesData.filter(vehicle => vehicle.line_id === lineId);
+	const getVehiclesByLineId = useCallback((lineId: string): HubV1ApiVehiclePosition[] => {
+		return allVehiclesData.filter(vehicle => vehicle.route_short_name === normalizeReferenceId(lineId));
 	}, [allVehiclesData]);
 
 	const getVehiclesByLineIdGeoJsonFC = useCallback((lineId: string) => {
@@ -115,8 +113,9 @@ export const VehiclesContextProvider = ({ children }: PropsWithChildren) => {
 		return collection;
 	}, [getVehiclesByLineId, transformVehicle]);
 
-	const getVehiclesByPatternId = useCallback((patternId: string): HubVehiclePosition[] => {
-		return allVehiclesData.filter(vehicle => vehicle.pattern_id === patternId);
+	const getVehiclesByPatternId = useCallback((patternId: string): HubV1ApiVehiclePosition[] => {
+		return allVehiclesData.filter(vehicle => vehicle.pattern_id === patternId
+			|| (!patternId.startsWith('[') && normalizeReferenceId(vehicle.pattern_id) === patternId));
 	}, [allVehiclesData]);
 
 	const getVehiclesByPatternIdGeoJsonFC = useCallback((patternId: string) => {
@@ -127,7 +126,7 @@ export const VehiclesContextProvider = ({ children }: PropsWithChildren) => {
 		return collection;
 	}, [getVehiclesByPatternId, transformVehicle]);
 
-	const getVehiclesByTripId = useCallback((tripId: string): HubVehiclePosition[] => {
+	const getVehiclesByTripId = useCallback((tripId: string): HubV1ApiVehiclePosition[] => {
 		return allVehiclesData.filter(vehicle => vehicle.trip_id === tripId);
 	}, [allVehiclesData]);
 

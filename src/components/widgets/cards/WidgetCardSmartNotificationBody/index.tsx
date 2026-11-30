@@ -1,20 +1,19 @@
 /* * */
 
 import { MapOverlayGeofence, mapOverlayGeofence_TopLayerId } from '@/components/map/overlays/MapOverlayGeofence';
-import { MapOverlayPath, type MapOverlayPathShapeGeoJsonProperties, type MapOverlayPathWaypointGeoJsonProperties, transformShapeDataIntoGeoJsonFeature, transformWaypointDataIntoGeoJsonFeature } from '@/components/map/overlays/MapOverlayPath';
+import { MapOverlayPath, type MapOverlayPathWaypointGeoJsonProperties, getPatternShapeFeatureCollection, transformWaypointDataIntoGeoJsonFeature } from '@/components/map/overlays/MapOverlayPath';
 import { MapOverlaySelectedStops, mapOverlaySelectedStops_TopLayerId, type MapOverlaySelectedStopsGeoJsonProperties, transformSelectedStopDataIntoGeoJsonFeature } from '@/components/map/overlays/MapOverlaySelectedStops';
 import { MapOverlayVehicles, mapOverlayVehicles_TopLayerId } from '@/components/map/overlays/MapOverlayVehicles';
 import { MapView } from '@/components/map/view/MapView';
 import { useLinesContext } from '@/contexts/Lines.context';
-import { type HubPattern, type HubShape } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiPattern } from '@tmlmobilidade/go-types-hub';
 import { useStopsContext } from '@/contexts/Stops.context';
 import { useVehiclesContext } from '@/contexts/Vehicles.context';
 import { getBaseGeoJsonFeatureCollection } from '@/core-replica';
 import { type WidgetSmartNotification } from '@/schemas/widgets';
-import { type Pattern, type Shape } from '@carrismetropolitana/api-types/network';
 import { type CameraRef } from '@maplibre/maplibre-react-native';
 import { bbox } from '@turf/turf';
-import { type LineString, type Point } from 'geojson';
+import { type Point } from 'geojson';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
@@ -44,34 +43,32 @@ export function WidgetCardSmartNotificationBody({ data }: WidgetCardSmartNotific
 
 	const [isLoading, setIsLoading] = useState(true);
 
-	const [currentPatternData, setCurrentPatternData] = useState<HubPattern | undefined>(undefined);
-	const [currentShapeData, setCurrentShapeData] = useState<HubShape | undefined>(undefined);
+	const [currentPatternData, setCurrentPatternData] = useState<HubV1ApiPattern | undefined>(undefined);
 
 	//
 	// C. Fetch data
 
+	const selectedDate = operationalDateContext.data.today.operational_date_int;
+	const patternId = data.properties.pattern_id;
+	const getPattern = linesContext.actions.getValidPatternVersionForOperationalDate;
+
 	useEffect(() => {
-		(async () => {
-			try {
-				// Skip if no vehicle data or pattern id
-				if (!data.properties.pattern_id) return;
-				// Get current pattern version for today
-				const validPatternData = await linesContext.actions.getValidPatternVersionForOperationalDate(data.properties.pattern_id, operationalDateContext.data.today.operational_date_int);
-				if (!validPatternData) return;
-				setCurrentPatternData(validPatternData);
-				// Skip if no shape id
-				if (!validPatternData.shape_id) return;
-				// Fetch shape data
-				const shapeData = await linesContext.actions.getShapeDataById(validPatternData.shape_id);
-				if (!shapeData) return;
-				setCurrentShapeData(shapeData);
-			} catch (err) {
-				console.error(err);
-			} finally {
-				setIsLoading(false);
-			}
-		})();
-	}, [data.properties.pattern_id]);
+		setCurrentPatternData(undefined);
+		if (!patternId) {
+			setIsLoading(false);
+			return;
+		}
+		let cancelled = false;
+		setIsLoading(true);
+		void getPattern(patternId, selectedDate).then((pattern) => {
+			if (cancelled) return;
+			setCurrentPatternData(pattern);
+			setIsLoading(false);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [getPattern, patternId, selectedDate]);
 
 	//
 	// C. Transform data
@@ -81,13 +78,7 @@ export function WidgetCardSmartNotificationBody({ data }: WidgetCardSmartNotific
 		return vehiclesContext.actions.getVehiclesByPatternIdGeoJsonFC(data.properties.pattern_id);
 	}, [data.properties.pattern_id, vehiclesContext.data.vehicles]);
 
-	const shapeDataFC = useMemo(() => {
-		if (!currentShapeData?.geojson) return;
-		const collection = getBaseGeoJsonFeatureCollection<LineString, MapOverlayPathShapeGeoJsonProperties>();
-		const feature = transformShapeDataIntoGeoJsonFeature(currentShapeData, currentPatternData?.color, currentPatternData?.text_color);
-		if (feature) collection.features.push(feature);
-		return collection;
-	}, [currentShapeData]);
+	const shapeDataFC = useMemo(() => getPatternShapeFeatureCollection(currentPatternData), [currentPatternData]);
 
 	const waypointsDataFC = useMemo(() => {
 		if (!currentPatternData?.path) return;
@@ -99,7 +90,7 @@ export function WidgetCardSmartNotificationBody({ data }: WidgetCardSmartNotific
 			})
 			.filter(i => !!i);
 		return collection;
-	}, [currentShapeData]);
+	}, [currentPatternData, stopsContext.actions]);
 
 	const selectedStopDataFC = useMemo(() => {
 		if (!currentPatternData?.path) return;
@@ -110,7 +101,7 @@ export function WidgetCardSmartNotificationBody({ data }: WidgetCardSmartNotific
 		if (!feature) return collection;
 		collection.features.push(feature);
 		return collection;
-	}, [currentShapeData]);
+	}, [currentPatternData, data.properties.stop_id, stopsContext.actions]);
 
 	//
 	// C. Handle actions

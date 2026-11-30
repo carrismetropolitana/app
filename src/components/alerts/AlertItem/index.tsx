@@ -1,6 +1,6 @@
 /* * */
 
-import type { HubAlert } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiAlert } from '@tmlmobilidade/go-types-hub';
 
 import { AlertActivePeriodStart } from '@/components/alerts/AlertActivePeriod';
 import { router } from 'expo-router';
@@ -11,7 +11,7 @@ import { useStyles } from './styles';
 /* * */
 
 interface AlertItemProps {
-	data: HubAlert
+	data: HubV1ApiAlert
 }
 
 /* * */

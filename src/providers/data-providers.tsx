@@ -4,7 +4,6 @@ import { AccountContextProvider } from '@/contexts/Account.context';
 import { AlertsContextProvider } from '@/contexts/Alerts.context';
 import { DebugContextProvider } from '@/contexts/Debug.context';
 import { LinesContextProvider } from '@/contexts/Lines.context';
-import { LocationsContextProvider } from '@/contexts/Locations.context';
 import { OperationalDateContextProvider } from '@/contexts/OperationalDate.context';
 import { StopsContextProvider } from '@/contexts/Stops.context';
 import { VehiclesContextProvider } from '@/contexts/Vehicles.context';
@@ -47,19 +46,17 @@ export function DataProviders({ children }: PropsWithChildren) {
 		<SWRConfig value={swrSettings}>
 			<DebugContextProvider>
 				<OperationalDateContextProvider>
-					<LocationsContextProvider>
-						<AlertsContextProvider>
-							<StopsContextProvider>
-								<LinesContextProvider>
-									<VehiclesContextProvider>
-										<AccountContextProvider>
-											{children}
-										</AccountContextProvider>
-									</VehiclesContextProvider>
-								</LinesContextProvider>
-							</StopsContextProvider>
-						</AlertsContextProvider>
-					</LocationsContextProvider>
+					<AlertsContextProvider>
+						<StopsContextProvider>
+							<LinesContextProvider>
+								<VehiclesContextProvider>
+									<AccountContextProvider>
+										{children}
+									</AccountContextProvider>
+								</VehiclesContextProvider>
+							</LinesContextProvider>
+						</StopsContextProvider>
+					</AlertsContextProvider>
 				</OperationalDateContextProvider>
 			</DebugContextProvider>
 		</SWRConfig>

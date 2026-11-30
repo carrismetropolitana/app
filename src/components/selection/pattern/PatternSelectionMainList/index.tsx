@@ -7,7 +7,7 @@ import { type PatternSelectionProps } from '@/components/selection/pattern/Patte
 import { PatternSelectionMainListItem } from '@/components/selection/pattern/PatternSelectionMainListItem';
 import { useLineDetailContext } from '@/contexts/LineDetail.context';
 import { useLinesContext } from '@/contexts/Lines.context';
-import { type HubPattern } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiPattern } from '@tmlmobilidade/go-types-hub';
 import { useMemo } from 'react';
 import { SectionList, View } from 'react-native';
 
@@ -33,7 +33,7 @@ export function PatternSelectionMainList({ onSelect, replaceChevron }: PatternSe
 	const listSections = useMemo(() => {
 		// Separate available patterns into different sections
 		// based on their given route_id
-		const sectionsByRouteId: Record<string, HubPattern[]> = {};
+		const sectionsByRouteId: Record<string, HubV1ApiPattern[]> = {};
 		patternSelectionContext.data.available.forEach((pattern) => {
 			if (!sectionsByRouteId[pattern.route_id]) {
 				sectionsByRouteId[pattern.route_id] = [];
@@ -58,7 +58,7 @@ export function PatternSelectionMainList({ onSelect, replaceChevron }: PatternSe
 	//
 	// C. Render components
 
-	const renderSectionItem = ({ item }: { item: HubPattern }) => {
+	const renderSectionItem = ({ item }: { item: HubV1ApiPattern }) => {
 		return (
 			<PatternSelectionMainListItem
 				key={item._id}

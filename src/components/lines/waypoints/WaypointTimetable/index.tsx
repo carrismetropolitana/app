@@ -29,34 +29,34 @@ export function WaypointTimetable() {
 		const mentionedRoutes = lineDetailContext.data.available_routes;
 		const selectedStopId = lineDetailContext.data.selected_waypoint?.stop_id;
 		const selectedStopSequence = lineDetailContext.data.selected_waypoint?.stop_sequence;
-		const selectedOperationalDate = operationalDateContext.data.selected_date?.operational_date;
+		const selectedOperationalDate = operationalDateContext.data.selected_date?.operational_date_int;
 		if (!activePatternGroup || !mentionedRoutes || !selectedStopId || selectedStopSequence === undefined || !selectedOperationalDate) {
 			return null;
 		}
-		if (!activePatternGroup.valid_on.includes(selectedOperationalDate)) {
-			return activePatternGroup.valid_on.reduce((acc, curr) => {
-				if (selectedOperationalDate <= curr && (acc === '' || curr < acc)) return curr;
+		if (!activePatternGroup.valid_on.some(date => date === selectedOperationalDate)) {
+			return activePatternGroup.valid_on.reduce<number | undefined>((acc, curr) => {
+				if (selectedOperationalDate <= curr && (acc === undefined || curr < acc)) return curr;
 				return acc;
-			}, '');
+			}, undefined);
 		}
 		if (showVariantsOnTimetable) {
 			return createTimetable(activePatternGroup, secondaryPatternGroups, mentionedRoutes, selectedStopId, selectedStopSequence, selectedOperationalDate);
 		} else {
 			return createTimetable(activePatternGroup, [], [], selectedStopId, selectedStopSequence, selectedOperationalDate);
 		}
-	}, [lineDetailContext.data.selected_pattern, lineDetailContext.data.available_patterns, lineDetailContext.data.available_routes, lineDetailContext.data.selected_waypoint?.stop_id, lineDetailContext.data.selected_waypoint?.stop_sequence, operationalDateContext.data.selected_date?.operational_date, showVariantsOnTimetable]);
+	}, [lineDetailContext.data.selected_pattern, lineDetailContext.data.available_patterns, lineDetailContext.data.available_routes, lineDetailContext.data.selected_waypoint?.stop_id, lineDetailContext.data.selected_waypoint?.stop_sequence, operationalDateContext.data.selected_date?.operational_date_int, showVariantsOnTimetable]);
 
 	const handleNextDateClick = (date: string) => {
 		operationalDateContext.actions.updateSelectedDateFromFormat(date, OPERATIONAL_DATE_FORMAT);
 	};
 
-	if (!timetableData || typeof timetableData === 'string') {
-		const nextDate = timetableData && DateTime.fromFormat(timetableData, 'yyyyMMdd').toJSDate();
+	if (!timetableData || typeof timetableData === 'number') {
+		const nextDate = timetableData && DateTime.fromFormat(String(timetableData), OPERATIONAL_DATE_FORMAT).toJSDate();
 		return (
 			<View style={timeTableStyles.container}>
 				<Text style={timeTableStyles.noData}>{t($ => $.lines.WaypointTimetable.no_data)}</Text>
 				{nextDate && (
-					<Pressable onPress={() => handleNextDateClick(timetableData)} style={({ pressed }) => [{ opacity: pressed ? 0.8 : 1 }]}>
+					<Pressable onPress={() => handleNextDateClick(String(timetableData))} style={({ pressed }) => [{ opacity: pressed ? 0.8 : 1 }]}>
 						<Text style={timeTableStyles.nextDate}>{t($ => $.lines.WaypointTimetable.next_date, {
 							value: nextDate,
 						})}

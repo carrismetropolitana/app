@@ -1,6 +1,6 @@
 /* * */
 
-import { MapOverlayPath, type MapOverlayPathShapeGeoJsonProperties, type MapOverlayPathWaypointGeoJsonProperties, transformShapeDataIntoGeoJsonFeature, transformWaypointDataIntoGeoJsonFeature } from '@/components/map/overlays/MapOverlayPath';
+import { MapOverlayPath, type MapOverlayPathWaypointGeoJsonProperties, getPatternShapeFeatureCollection, transformWaypointDataIntoGeoJsonFeature } from '@/components/map/overlays/MapOverlayPath';
 import { MapOverlayVehicles, mapOverlayVehicles_TopLayerId } from '@/components/map/overlays/MapOverlayVehicles';
 import { MapView } from '@/components/map/view/MapView';
 import { useLineDetailContext } from '@/contexts/LineDetail.context';
@@ -11,7 +11,7 @@ import { type CameraRef } from '@maplibre/maplibre-react-native';
 import { IconArrowsMaximize } from '@tabler/icons-react-native';
 import { bbox } from '@turf/turf';
 import { router } from 'expo-router';
-import { type LineString, type Point } from 'geojson';
+import { type Point } from 'geojson';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
@@ -39,13 +39,7 @@ export function LineMapView({ isExpandable = false }: { isExpandable?: boolean }
 		return vehiclesContext.actions.getVehiclesByPatternIdGeoJsonFC(lineDetailContext.data.selected_pattern_id);
 	}, [lineDetailContext.data.selected_pattern_id, vehiclesContext.actions]);
 
-	const shapeDataFC = useMemo(() => {
-		if (!lineDetailContext.data.selected_shape?.geojson) return;
-		const collection = getBaseGeoJsonFeatureCollection<LineString, MapOverlayPathShapeGeoJsonProperties>();
-		const feature = transformShapeDataIntoGeoJsonFeature(lineDetailContext.data.selected_shape, lineDetailContext.data.selected_pattern?.color, lineDetailContext.data.selected_pattern?.text_color);
-		if (feature) collection.features.push(feature);
-		return collection;
-	}, [lineDetailContext.data.selected_pattern?.color, lineDetailContext.data.selected_pattern?.text_color, lineDetailContext.data.selected_shape]);
+	const shapeDataFC = useMemo(() => getPatternShapeFeatureCollection(lineDetailContext.data.selected_pattern), [lineDetailContext.data.selected_pattern]);
 
 	const waypointsDataFC = useMemo(() => {
 		if (!lineDetailContext.data.selected_pattern?.path) return;

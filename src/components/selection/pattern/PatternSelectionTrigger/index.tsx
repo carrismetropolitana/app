@@ -4,7 +4,7 @@ import { ListSection } from '@/components/list/ListSection';
 import { useLinesContext } from '@/contexts/Lines.context';
 import { useStopsContext } from '@/contexts/Stops.context';
 import { useSystemVariables } from '@/theme/global';
-import { type HubPattern } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiPattern } from '@tmlmobilidade/go-types-hub';
 import { IconArrowBarToRight, IconArrowsRightLeft } from '@tabler/icons-react-native';
 import { Dates } from '@tmlmobilidade/dates';
 import { router } from 'expo-router';
@@ -35,7 +35,7 @@ export function PatternSelectionTrigger({ description, selectedLineId, selectedO
 	const linesContext = useLinesContext();
 	const stopsContext = useStopsContext();
 
-	const [selectedPatternData, setSelectedPatternData] = useState<HubPattern>();
+	const [selectedPatternData, setSelectedPatternData] = useState<HubV1ApiPattern>();
 
 	const { t } = useTranslation();
 

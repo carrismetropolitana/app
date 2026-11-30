@@ -6,8 +6,9 @@ import { useOperationalDateContext } from '@/contexts/OperationalDate.context';
 import { useStopsContext } from '@/contexts/Stops.context';
 import { generateRandomString } from '@/core-replica';
 import { WidgetSchema } from '@/schemas/widgets';
-import { HubStop, type HubPattern } from '@tmlmobilidade/go-types-public-info';
-import { createContext, type PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
+import { normalizeReferenceId } from '@/utils/alerts';
+import type { HubV1ApiPattern, HubV1ApiStop } from '@tmlmobilidade/go-types-hub';
+import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 /* * */
 
@@ -21,10 +22,10 @@ interface WidgetStopConfigContextState {
 		toggleSelectAll: () => void 
 	} 
 	data: {
-		available_patterns: HubPattern[]
+		available_patterns: HubV1ApiPattern[]
 		selected_label: string
 		selected_pattern_ids: string[] | undefined
-		selected_stop: HubStop | undefined
+		selected_stop: HubV1ApiStop | undefined
 		selected_stop_id: string | undefined
 	}
 	flags: {
@@ -64,7 +65,7 @@ export const WidgetStopConfigContextProvider = ({ children, widgetId }: PropsWit
 	const [selectedPatternIds, setSelectedPatternIds] = useState<string[] | undefined>();
 	const [selectedLabel, setSelectedLabel] = useState<string>('');
 
-	const [availablePatternsData, setAvailablePatternsData] = useState<HubPattern[]>([]);
+	const [availablePatternsData, setAvailablePatternsData] = useState<HubV1ApiPattern[]>([]);
 
 	//
 	// B. Transform data
@@ -72,7 +73,7 @@ export const WidgetStopConfigContextProvider = ({ children, widgetId }: PropsWit
 	const selectedStopData = useMemo(() => {
 		if (!selectedStopId) return undefined;
 		return stopsContext.actions.getStopById(selectedStopId);
-	}, [selectedStopId]);
+	}, [selectedStopId, stopsContext.actions]);
 
 	useEffect(() => {
 		if (!selectedStopData) {
@@ -81,10 +82,11 @@ export const WidgetStopConfigContextProvider = ({ children, widgetId }: PropsWit
 			return;
 		}
 		let cancelled = false;
+		setIsLoading(true);
 		const promises = selectedStopData.pattern_ids.map(patternId => linesContext.actions.getValidPatternVersionForOperationalDate(patternId, operationalDateContext.data.today.operational_date_int));
 		Promise.all(promises).then((results) => {
 			if (cancelled) return;
-			const fetchResult = results.filter(Boolean) as HubPattern[];
+			const fetchResult = results.filter(Boolean) as HubV1ApiPattern[];
 			setAvailablePatternsData(fetchResult);
 			setIsLoading(false);
 		});
@@ -102,18 +104,20 @@ export const WidgetStopConfigContextProvider = ({ children, widgetId }: PropsWit
 	//
 	// C. Handle actions
 
+	const existingWidget = accountContext.data.account?.widgets.find(widget => widget._id === widgetId);
+
 	useEffect(() => {
-		// Skip if no widget ID
-		if (!widgetId) return;
-		// Fetch existing widget data
-		const existingWidget = accountContext.data.account?.widgets.find(widget => widget._id === widgetId);
-		// Skip if not a stop widget
 		if (existingWidget?.type !== 'stop') return;
-		// Set existing data
 		setSelectedLabel(existingWidget.settings.label || '');
 		setSelectedStopId(existingWidget.properties.stop_id);
 		setSelectedPatternIds(existingWidget.properties.pattern_ids);
-	}, [widgetId]);
+	}, [existingWidget]);
+
+	const resolvePatternId = useCallback((id: string) => {
+		if (id.startsWith('[')) return id;
+		return selectedStopData?.pattern_ids.find(patternId => normalizeReferenceId(patternId) === id) ?? id;
+	}, [selectedStopData]);
+	const resolvedSelectedPatternIds = useMemo(() => selectedPatternIds?.map(resolvePatternId), [resolvePatternId, selectedPatternIds]);
 
 	const selectLabel = (label: string) => {
 		setSelectedLabel(label.trim());
@@ -128,7 +132,7 @@ export const WidgetStopConfigContextProvider = ({ children, widgetId }: PropsWit
 
 	const togglePatternId = (patternId: string) => {
 		setSelectedPatternIds((prev) => {
-			const set = new Set(prev);
+			const set = new Set(prev?.map(resolvePatternId));
 			if (set.has(patternId)) set.delete(patternId);
 			else set.add(patternId);
 			return Array.from(set);
@@ -153,8 +157,8 @@ export const WidgetStopConfigContextProvider = ({ children, widgetId }: PropsWit
 		const widgetObject = WidgetSchema.parse({
 			_id: widgetId ?? generateRandomString(),
 			properties: {
-				pattern_ids: selectedPatternIds,
-				stop_id: selectedStopId,
+				pattern_ids: resolvedSelectedPatternIds ?? selectedPatternIds,
+				stop_id: selectedStopData?._id ?? selectedStopId,
 			},
 			settings: {
 				label: selectedLabel || null,
@@ -195,9 +199,9 @@ export const WidgetStopConfigContextProvider = ({ children, widgetId }: PropsWit
 		data: {
 			available_patterns: availablePatternsData,
 			selected_label: selectedLabel,
-			selected_pattern_ids: selectedPatternIds,
+			selected_pattern_ids: resolvedSelectedPatternIds,
 			selected_stop: selectedStopData,
-			selected_stop_id: selectedStopId,
+			selected_stop_id: selectedStopData?._id ?? selectedStopId,
 		},
 		flags: {
 			can_save: canSave,
@@ -205,6 +209,8 @@ export const WidgetStopConfigContextProvider = ({ children, widgetId }: PropsWit
 		},
 	}), [
 		availablePatternsData,
+		resolvePatternId,
+		resolvedSelectedPatternIds,
 		selectedPatternIds,
 		selectedStopData,
 		selectedStopId,

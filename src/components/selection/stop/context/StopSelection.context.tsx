@@ -8,7 +8,7 @@ import { useUserLocationContext } from '@/contexts/UserLocation.context';
 import { getBaseGeoJsonFeatureCollection } from '@/core-replica';
 import createDocCollection from '@/hooks/useOtheSearch';
 import { type StopWithDistance } from '@/schemas/stop-with-distance';
-import { type HubStop } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiStop } from '@tmlmobilidade/go-types-hub';
 import { distance } from '@turf/turf';
 import { type FeatureCollection, type Point } from 'geojson';
 import { createContext, type PropsWithChildren, useContext, useMemo, useState } from 'react';
@@ -22,12 +22,12 @@ interface StopSelectionContextState {
 		updateFilterBySearch: (value: string) => void
 	}
 	data: {
-		favorites: HubStop[]
+		favorites: HubV1ApiStop[]
 		favorites_fc: FeatureCollection<Point, MapOverlayStopsGeoJsonProperties> | undefined
-		filtered: HubStop[]
+		filtered: HubV1ApiStop[]
 		filtered_fc: FeatureCollection<Point, MapOverlayStopsGeoJsonProperties> | undefined
 		nearby: StopWithDistance[]
-		recent: HubStop[]
+		recent: HubV1ApiStop[]
 	}
 	filters: {
 		by_search: string
@@ -70,23 +70,22 @@ export const StopSelectionContextProvider = ({ children }: PropsWithChildren) =>
 	//
 	// B. Transform data
 
-	const recentStopsData: HubStop[] = useMemo(() => {
+	const recentStopsData: HubV1ApiStop[] = useMemo(() => {
 		// Get recent stop IDs from user preferences
 		const recentStopIds = new Set(accountContext.data.account?.preferences?.recent_stop_ids || []);
 		// Map IDs to stop data
 		return Array.from(recentStopIds)
-			.map(id => stopsContext.data.stops.find(stop => stop._id?.toString() === id))
+			.map(stopsContext.actions.getStopById)
 			.filter(item => !!item)
 			.sort((a, b) => (a?._id?.toString() ?? '').localeCompare(b?._id?.toString() ?? ''));
-	}, [accountContext.data.account?.preferences?.recent_stop_ids, stopsContext.data.stops]);
+	}, [accountContext.data.account?.preferences?.recent_stop_ids, stopsContext.actions.getStopById]);
 
-	const favoriteStopsData: HubStop[] = useMemo(() => {
-		const currentFavorites = new Set(accountContext.data.account?.favorites.stop_ids || []);
-		return stopsContext.data.stops.filter((stop) => {
-			const stopId = stop._id?.toString();
-			return !!stopId && currentFavorites.has(stopId);
-		});
-	}, [stopsContext.data.stops, accountContext.data.account?.favorites.stop_ids]);
+	const favoriteStopsData: HubV1ApiStop[] = useMemo(() => {
+		const favoriteStops = (accountContext.data.account?.favorites.stop_ids ?? [])
+			.map(stopsContext.actions.getStopById)
+			.filter(stop => !!stop);
+		return [...new Map(favoriteStops.map(stop => [stop._id, stop])).values()];
+	}, [accountContext.data.account?.favorites.stop_ids, stopsContext.actions.getStopById]);
 
 	const favoriteStopsDataFC = useMemo(() => {
 		if (!favoriteStopsData) return;
@@ -117,13 +116,14 @@ export const StopSelectionContextProvider = ({ children }: PropsWithChildren) =>
 		return stopsWithinRadius.slice(0, 25);
 	}, [stopsContext.data.stops, userLocationContext.data.location]);
 
-	const filteredStopsData: HubStop[] = useMemo(() => {
+	const filteredStopsData: HubV1ApiStop[] = useMemo(() => {
 		// Skip if no filters are applied
 		if (!filterBySearchState) return stopsContext.data.stops;
 		// Give extra weight to favorite stops
+		const favoriteStopIds = new Set(favoriteStopsData.map(stop => stop._id));
 		const boostedData = stopsContext.data.stops.map(stop => ({
 			...stop,
-			boost: accountContext.data.account?.favorites.stop_ids.includes(stop._id?.toString() ?? '') ? true : false,
+			boost: favoriteStopIds.has(stop._id),
 			id: stop._id?.toString() ?? '',
 			stop_code: stop.name.replace(/^\[[^\]]+\]\s*/, ''),
 		}));
@@ -134,7 +134,7 @@ export const StopSelectionContextProvider = ({ children }: PropsWithChildren) =>
 			tts_name: 3,
 		});
 		return searchHook.search(filterBySearchState);
-	}, [stopsContext.data.stops, filterBySearchState]);
+	}, [favoriteStopsData, filterBySearchState, stopsContext.data.stops]);
 
 	const filteredStopsDataFC = useMemo(() => {
 		if (!filteredStopsData) return;

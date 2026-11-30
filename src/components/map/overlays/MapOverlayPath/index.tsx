@@ -1,9 +1,10 @@
 /* * */
 
-import { type HubStop, type HubWaypoint, type HubShape } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiPattern, HubV1ApiPatternWaypoint, HubV1ApiStop } from '@tmlmobilidade/go-types-hub';
 
 import { getBaseGeoJsonFeatureCollection } from '@/core-replica';
 import { GeoJSONSource, Layer } from '@maplibre/maplibre-react-native';
+import { decode } from '@googlemaps/polyline-codec';
 import { type Feature, type FeatureCollection, type LineString, type Point } from 'geojson';
 
 /* * */
@@ -135,23 +136,26 @@ export function MapOverlayPath({ belowLayerId, shapeData, waypointsData }: MapOv
 
 /* * */
 
-export function transformShapeDataIntoGeoJsonFeature(shapeData: HubShape, color?: string, textColor?: string): Feature<LineString, MapOverlayPathShapeGeoJsonProperties> | undefined {
-	// Validate input
-	if (!shapeData.geojson) return;
-	// Transform and return
+export function getPatternShapeFeatureCollection(pattern?: HubV1ApiPattern): FeatureCollection<LineString, MapOverlayPathShapeGeoJsonProperties> | undefined {
+	if (!pattern?.shape_polyline) return;
+	const coordinates = decode(pattern.shape_polyline, 6).map(([latitude, longitude]) => [longitude, latitude]);
+	if (coordinates.length < 2) return;
 	return {
-		...shapeData.geojson,
-		properties: {
-			_type: 'path:shape',
-			color: color,
-			id: shapeData._id,
-			text_color: textColor,
-		},
-		type: 'Feature',
+		features: [{
+			geometry: { coordinates, type: 'LineString' },
+			properties: {
+				_type: 'path:shape',
+				color: pattern.color,
+				id: pattern.shape_id,
+				text_color: pattern.text_color,
+			},
+			type: 'Feature',
+		}],
+		type: 'FeatureCollection',
 	};
 }
 
-export function transformWaypointDataIntoGeoJsonFeature(waypointData: undefined | HubWaypoint, stopData: HubStop | undefined, color?: string, textColor?: string): Feature<Point, MapOverlayPathWaypointGeoJsonProperties> | undefined {
+export function transformWaypointDataIntoGeoJsonFeature(waypointData: undefined | HubV1ApiPatternWaypoint, stopData: HubV1ApiStop | undefined, color?: string, textColor?: string): Feature<Point, MapOverlayPathWaypointGeoJsonProperties> | undefined {
 	// Validate input
 	if (!waypointData) return;
 	if (!stopData) return;

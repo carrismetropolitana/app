@@ -1,9 +1,9 @@
 /* * */
 
-import { type HubStop } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiStop } from '@tmlmobilidade/go-types-hub';
 
 /* * */
 
-export interface StopWithDistance extends HubStop {
+export interface StopWithDistance extends HubV1ApiStop {
 	distance?: number
 };

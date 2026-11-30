@@ -3,13 +3,12 @@
 import { Dates } from '@/core-replica';
 import { useLinesContext } from '@/contexts/Lines.context';
 import { useOperationalDateContext } from '@/contexts/OperationalDate.context';
+import { useStopsContext } from '@/contexts/Stops.context';
+import { useStopEtas } from '@/hooks/useStopEtas';
 import { type Arrival } from '@/schemas/realtime-arrival';
-import { getServiceUrl } from '@/settings/service-urls';
-import { type HubPattern } from '@tmlmobilidade/go-types-public-info';
-import { type ApiResponse } from '@tmlmobilidade/types';
-import { convertGTFSTimeStringAndOperationalDateToUnixTimestamp } from '@tmlmobilidade/utils';
+import { getPatternArrivals } from '@/utils/pattern-arrivals';
+import type { HubV1ApiPattern } from '@tmlmobilidade/go-types-hub';
 import { createContext, type PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
-import useSWR from 'swr';
 
 /* * */
 
@@ -33,40 +32,6 @@ interface ArrivalsContextState {
 
 /* * */
 
-interface HubEtaByStop {
-	eta_at: null | string
-	eta_seconds: null | string
-	position_created_at: null | string
-	stop_id: string
-	trip_id: string
-	vehicle_id: null | string
-}
-
-/* * */
-
-function getTripIdWithoutAgency(tripId: string): string {
-	return tripId.substring(tripId.indexOf(']') + 1);
-}
-
-function getEstimatedArrivalMilliseconds(eta: HubEtaByStop | undefined): number | undefined {
-	if (!eta) return;
-
-	const positionCreatedAt = Number(eta.position_created_at);
-	const etaSeconds = Number(eta.eta_seconds);
-	if (Number.isFinite(positionCreatedAt) && Number.isFinite(etaSeconds)) {
-		return positionCreatedAt + Math.round(etaSeconds) * 1000;
-	}
-
-	if (!eta.eta_at) return;
-	const etaAtNumber = Number(eta.eta_at);
-	if (Number.isFinite(etaAtNumber)) return etaAtNumber;
-
-	const etaAtMilliseconds = Date.parse(eta.eta_at);
-	return Number.isFinite(etaAtMilliseconds) ? etaAtMilliseconds : undefined;
-}
-
-/* * */
-
 const ArrivalsContext = createContext<ArrivalsContextState | undefined>(undefined);
 
 export function useArrivalsContext() {
@@ -85,24 +50,22 @@ export const ArrivalsContextProvider = ({ children, limit, patternIds, stopId }:
 	//
 	// A. Setup variables
 
-	const linesContext = useLinesContext();
+	const { actions: { getValidPatternVersionForOperationalDate } } = useLinesContext();
+	const stopsContext = useStopsContext();
+	const canonicalStopId = stopsContext.actions.getStopById(stopId)?._id ?? stopId;
 	const operationalDateContext = useOperationalDateContext();
 	const selectedOperationalDate = operationalDateContext.data.selected_date?.operational_date;
 	const selectedOperationalDateInt = operationalDateContext.data.selected_date?.operational_date_int;
 
 	const patternIdsKey = patternIds?.join('|');
 
-	const [patternsData, setPatternsData] = useState<HubPattern[]>([]);
+	const [patternsData, setPatternsData] = useState<HubV1ApiPattern[]>([]);
 	const [patternsLoading, setPatternsLoading] = useState(false);
 
 	//
 	// B. Fetch data
 
-	const etaApiUrl = operationalDateContext.flags.today && stopId
-		? `${getServiceUrl('go_api_url')}/hub/api/v1/realtime/eta/by-stop/${encodeURIComponent(stopId)}`
-		: null;
-	const { data: etaResponse, isLoading: etaLoading } = useSWR<ApiResponse<HubEtaByStop[]>>(etaApiUrl, { refreshInterval: 30_000 });
-	const etaData = Array.isArray(etaResponse?.data) ? etaResponse.data : [];
+	const { data: etaResponse, isLoading: etaLoading } = useStopEtas(operationalDateContext.flags.today && !stopsContext.flags.loading ? canonicalStopId : undefined);
 
 	useEffect(() => {
 		const requestedPatternIds = patternIdsKey?.split('|') ?? [];
@@ -114,10 +77,10 @@ export const ArrivalsContextProvider = ({ children, limit, patternIds, stopId }:
 
 		let cancelled = false;
 		setPatternsLoading(true);
-		void Promise.all(requestedPatternIds.map(patternId => linesContext.actions.getValidPatternVersionForOperationalDate(patternId, selectedOperationalDateInt)))
+		void Promise.all(requestedPatternIds.map(patternId => getValidPatternVersionForOperationalDate(patternId, selectedOperationalDateInt)))
 			.then((patterns) => {
 				if (cancelled) return;
-				setPatternsData(patterns.filter((pattern): pattern is HubPattern => !!pattern));
+				setPatternsData(patterns.filter((pattern): pattern is HubV1ApiPattern => !!pattern));
 			})
 			.catch(() => {
 				if (!cancelled) setPatternsData([]);
@@ -129,50 +92,15 @@ export const ArrivalsContextProvider = ({ children, limit, patternIds, stopId }:
 		return () => {
 			cancelled = true;
 		};
-	}, [linesContext.actions, patternIdsKey, selectedOperationalDateInt]);
+	}, [getValidPatternVersionForOperationalDate, patternIdsKey, selectedOperationalDateInt]);
 
 	//
 	// C. Transform data
 
 	const scheduledArrivalsData = useMemo<Arrival[]>(() => {
-		if (!selectedOperationalDate || !patternsData.length) return [];
-
-		return patternsData.flatMap((patternData) => {
-			if (!patternData.valid_on.includes(selectedOperationalDate)) return [];
-			const lastStopSequence = patternData.path[patternData.path.length - 1]?.stop_sequence;
-
-			return patternData.trips.flatMap((tripData) => {
-				if (!tripData.valid_on.includes(selectedOperationalDate)) return [];
-				const stopTime = tripData.schedule.find(item => String(item.stop_id) === String(stopId));
-				if (!stopTime || stopTime.stop_sequence === lastStopSequence) return [];
-
-				const scheduledArrivalUnix = Math.floor(convertGTFSTimeStringAndOperationalDateToUnixTimestamp(stopTime.arrival_time, selectedOperationalDate) / 1000);
-				const tripId = tripData.trip_ids[0] ?? '';
-				const eta = operationalDateContext.flags.today
-					? etaData.find(item => String(item.stop_id) === String(stopId) && tripData.trip_ids.some(id => getTripIdWithoutAgency(id) === getTripIdWithoutAgency(item.trip_id)))
-					: undefined;
-				const estimatedArrivalMilliseconds = getEstimatedArrivalMilliseconds(eta);
-				const estimatedArrivalUnix = estimatedArrivalMilliseconds === undefined ? null : Math.floor(estimatedArrivalMilliseconds / 1000);
-
-				return {
-					estimated_arrival: null,
-					estimated_arrival_unix: estimatedArrivalUnix,
-					headsign: patternData.headsign,
-					line_id: patternData.line_id,
-					observed_arrival: null,
-					observed_arrival_unix: null,
-					pattern_id: patternData._id,
-					route_id: patternData.route_id,
-					scheduled_arrival: stopTime.arrival_time,
-					scheduled_arrival_unix: scheduledArrivalUnix,
-					status: estimatedArrivalUnix === null ? 'scheduled' : 'realtime',
-					stop_sequence: stopTime.stop_sequence,
-					trip_id: eta?.trip_id ?? tripId,
-					vehicle_id: eta?.vehicle_id ?? null,
-				};
-			});
-		});
-	}, [etaData, operationalDateContext.flags.today, patternsData, selectedOperationalDate, stopId]);
+		if (!selectedOperationalDate) return [];
+		return patternsData.flatMap(pattern => getPatternArrivals(pattern, canonicalStopId, selectedOperationalDate, etaResponse?.data));
+	}, [canonicalStopId, etaResponse, patternsData, selectedOperationalDate]);
 
 	const futureArrivalsData = useMemo(() => {
 		const nowInUnixSeconds = Dates.now('Europe/Lisbon').unix_timestamp / 1000;
@@ -199,16 +127,17 @@ export const ArrivalsContextProvider = ({ children, limit, patternIds, stopId }:
 	const contextValue: ArrivalsContextState = useMemo(() => ({
 		data: {
 			arrivals: sortedArrivalsData,
-			stop_id: stopId,
+			stop_id: canonicalStopId,
 		},
 		flags: {
-			loading: patternsLoading || etaLoading,
+			loading: patternsLoading || etaLoading || stopsContext.flags.loading,
 		},
 	}), [
 		etaLoading,
 		patternsLoading,
 		sortedArrivalsData,
-		stopId,
+		canonicalStopId,
+		stopsContext.flags.loading,
 	]);
 
 	//

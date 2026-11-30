@@ -5,7 +5,7 @@ import { type ListSectionItemProps } from '@/components/list/ListSectionItem';
 import { WidgetConfigSelectWaypointBadge } from '@/components/widgets/config/WidgetConfigSelectWaypointBadge';
 import { useStopsContext } from '@/contexts/Stops.context';
 import { useSystemVariables } from '@/theme/global';
-import { type Waypoint } from '@carrismetropolitana/api-types/network';
+import type { HubV1ApiPatternWaypoint } from '@tmlmobilidade/go-types-hub';
 import { IconCircle, IconCircleCheckFilled, IconX } from '@tabler/icons-react-native';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,13 +16,13 @@ import { useStyles } from './styles';
 /* * */
 
 interface WidgetConfigSelectWaypointModalProps {
-	availableWaypoints?: Waypoint[]
+	availableWaypoints?: HubV1ApiPatternWaypoint[]
 	description?: string
 	disableFirst?: boolean
 	isVisible: boolean
 	onClose: () => void
-	onSelectWaypoint: (waypoint: Waypoint) => void
-	selectedWaypoint?: Waypoint
+	onSelectWaypoint: (waypoint: HubV1ApiPatternWaypoint) => void
+	selectedWaypoint?: HubV1ApiPatternWaypoint
 	title?: string
 }
 
@@ -44,7 +44,7 @@ export function WidgetConfigSelectWaypointModal({ availableWaypoints, descriptio
 	//
 	// B. Transform data
 
-	const handlePressItem = useCallback((item: Waypoint) => {
+	const handlePressItem = useCallback((item: HubV1ApiPatternWaypoint) => {
 		onSelectWaypoint(item);
 		onClose();
 	}, [onSelectWaypoint, onClose]);
@@ -53,7 +53,7 @@ export function WidgetConfigSelectWaypointModal({ availableWaypoints, descriptio
 		// Skip if no waypoints are available
 		if (!availableWaypoints?.length) return [];
 		// Prepare waypoints list
-		const preparedWaypoints: ListSectionItemProps[] = availableWaypoints
+		const preparedWaypoints: ListSectionItemProps[] = [...availableWaypoints]
 			.sort((a, b) => a.stop_sequence - b.stop_sequence)
 			.map((item, index): ListSectionItemProps | null => {
 				const stopData = stopsContext.actions.getStopById(item.stop_id);

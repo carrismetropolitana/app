@@ -9,7 +9,7 @@ import { useLineDetailContext } from '@/contexts/LineDetail.context';
 import { useOperationalDateContext } from '@/contexts/OperationalDate.context';
 import { useStopsContext } from '@/contexts/Stops.context';
 import { Dates } from '@/core-replica';
-import { type HubWaypoint } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiPatternWaypoint } from '@tmlmobilidade/go-types-hub';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TouchableOpacity, View } from 'react-native';
@@ -25,7 +25,7 @@ interface WaypointProps {
 	isNextStop?: boolean
 	isSelected?: boolean
 	stopCount?: number
-	waypointData: HubWaypoint
+	waypointData: HubV1ApiPatternWaypoint
 }
 
 /* * */

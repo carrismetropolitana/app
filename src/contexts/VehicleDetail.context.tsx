@@ -1,13 +1,12 @@
 /* * */
 
-import { type MapOverlayPathShapeGeoJsonProperties, MapOverlayPathWaypointGeoJsonProperties, transformShapeDataIntoGeoJsonFeature, transformWaypointDataIntoGeoJsonFeature } from '@/components/map/overlays/MapOverlayPath';
+import { type MapOverlayPathShapeGeoJsonProperties, MapOverlayPathWaypointGeoJsonProperties, getPatternShapeFeatureCollection, transformWaypointDataIntoGeoJsonFeature } from '@/components/map/overlays/MapOverlayPath';
 import { type MapOverlayVehiclesGeoJsonProperties } from '@/components/map/overlays/MapOverlayVehicles';
 import { useVehicleMetadata } from '@/hooks/useVehicleMetadata';
 import { useLinesContext } from '@/contexts/Lines.context';
 import { useVehiclesContext } from '@/contexts/Vehicles.context';
 import { getBaseGeoJsonFeatureCollection } from '@/core-replica';
-import { type HubVehicleMetadata } from '@/types/vehicles.types';
-import { type HubPattern, type HubShape, type HubVehiclePosition } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiPattern, HubV1ApiVehicleMetadata, HubV1ApiVehiclePosition } from '@tmlmobilidade/go-types-hub';
 import { type FeatureCollection, type LineString, type Point } from 'geojson';
 import { createContext, type PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
 
@@ -17,10 +16,10 @@ import { useStopsContext } from './Stops.context';
 
 interface VehicleDetailContextState {
 	data: {
-		metadata: HubVehicleMetadata | null
-		pattern: HubPattern | undefined
+		metadata: HubV1ApiVehicleMetadata | null
+		pattern: HubV1ApiPattern | undefined
 		shape_fc: FeatureCollection<LineString, MapOverlayPathShapeGeoJsonProperties> | undefined
-		vehicle: undefined | HubVehiclePosition
+		vehicle: undefined | HubV1ApiVehiclePosition
 		vehicle_fc: FeatureCollection<Point, MapOverlayVehiclesGeoJsonProperties> | undefined
 		waypoints_fc: FeatureCollection<Point, MapOverlayPathWaypointGeoJsonProperties> | undefined
 	}
@@ -53,11 +52,12 @@ export const VehicleDetailContextProvider = ({ children, vehicleId }: PropsWithC
 	const stopsContext = useStopsContext();
 	const vehiclesContext = useVehiclesContext();
 	const vehicleMetadata = useVehicleMetadata();
+	const getPattern = linesContext.actions.getValidPatternVersionForOperationalDate;
+	const getVehicleGeoJson = vehiclesContext.actions.getVehicleByIdGeoJsonFC;
 
 	const [isLoading, setIsLoading] = useState(true);
 
-	const [currentPatternData, setCurrentPatternData] = useState<HubPattern | undefined>(undefined);
-	const [currentShapeData, setCurrentShapeData] = useState<HubShape | undefined>(undefined);
+	const [currentPatternData, setCurrentPatternData] = useState<HubV1ApiPattern | undefined>(undefined);
 
 	//
 	// B. Transform data
@@ -69,45 +69,35 @@ export const VehicleDetailContextProvider = ({ children, vehicleId }: PropsWithC
 
 	const vehicleDataFC = useMemo(() => {
 		if (!vehicleId) return;
-		return vehiclesContext.actions.getVehicleByIdGeoJsonFC(vehicleId);
-	}, [vehicleId, vehiclesContext.data.vehicles]);
+		return getVehicleGeoJson(vehicleId);
+	}, [getVehicleGeoJson, vehicleId]);
 
 	const metadataData = useMemo(() => {
 		return vehicleMetadata.actions.getMetadataForVehicleId(vehicleData?.vehicle_id ?? vehicleId) ?? null;
 	}, [vehicleData?.vehicle_id, vehicleId, vehicleMetadata.actions]);
 
-	useEffect(() => {
-		(async () => {
-			try {
-				// Skip if no vehicle data or pattern id
-				if (!vehicleData?.pattern_id) return;
-				// Get current pattern version for today
-				const validPatternData = await linesContext.actions.getValidPatternVersionForOperationalDate(vehicleData.pattern_id.toString());
-				if (!validPatternData) return;
-				setCurrentPatternData(validPatternData);
-				// Skip if no shape id
-				if (!validPatternData.shape_id) return;
-				// Fetch shape data
-				const shapeData = await linesContext.actions.getShapeDataById(validPatternData.shape_id);
-				if (!shapeData) return;
-				setCurrentShapeData(shapeData);
-			}
-			catch (err) {
-				console.error(err);
-			}
-			finally {
-				setIsLoading(false);
-			}
-		})();
-	}, [vehicleData]);
+	const patternId = vehicleData?.pattern_id;
+	const operationalDate = vehicleData?.operational_date;
 
-	const shapeDataFC = useMemo(() => {
-		if (!currentShapeData?.geojson) return;
-		const collection = getBaseGeoJsonFeatureCollection<LineString, MapOverlayPathShapeGeoJsonProperties>();
-		const feature = transformShapeDataIntoGeoJsonFeature(currentShapeData, currentPatternData?.color, currentPatternData?.text_color);
-		if (feature) collection.features.push(feature);
-		return collection;
-	}, [currentPatternData, currentShapeData]);
+	useEffect(() => {
+		setCurrentPatternData(undefined);
+		if (!patternId) {
+			setIsLoading(false);
+			return;
+		}
+		let cancelled = false;
+		setIsLoading(true);
+		void getPattern(patternId, operationalDate).then((pattern) => {
+			if (cancelled) return;
+			setCurrentPatternData(pattern);
+			setIsLoading(false);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [getPattern, operationalDate, patternId]);
+
+	const shapeDataFC = useMemo(() => getPatternShapeFeatureCollection(currentPatternData), [currentPatternData]);
 
 	const waypointsDataFC = useMemo(() => {
 		if (!currentPatternData?.path) return;
@@ -145,6 +135,7 @@ export const VehicleDetailContextProvider = ({ children, vehicleId }: PropsWithC
 		currentPatternData,
 		vehiclesContext.flags.loading,
 		vehicleMetadata.flags.isLoading,
+		waypointsDataFC,
 	]);
 
 	//

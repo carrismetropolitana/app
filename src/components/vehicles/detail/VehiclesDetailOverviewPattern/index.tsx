@@ -1,7 +1,7 @@
 /* * */
 
 import { LineBadge } from '@/components/lines/LineBadge';
-import { type HubPattern } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiPattern } from '@tmlmobilidade/go-types-hub';
 import { Text, View } from 'react-native';
 
 import { useStyles } from './styles';
@@ -9,7 +9,7 @@ import { useStyles } from './styles';
 /* * */
 
 interface VehiclesDetailOverviewPatternProps {
-	patternData?: HubPattern
+	patternData?: HubV1ApiPattern
 }
 
 /* * */

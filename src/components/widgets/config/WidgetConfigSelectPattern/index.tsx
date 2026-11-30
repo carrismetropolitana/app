@@ -4,16 +4,15 @@ import { LineBadge } from '@/components/lines/LineBadge';
 import { ListSection } from '@/components/list/ListSection';
 import { ListSectionItemProps } from '@/components/list/ListSectionItem';
 import { useSystemVariables } from '@/theme/global';
-import { type Pattern } from '@carrismetropolitana/api-types/network';
 import { IconChecks, IconCircle, IconCircleCheckFilled } from '@tabler/icons-react-native';
-import { HubPattern } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiPattern } from '@tmlmobilidade/go-types-hub';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 /* * */
 
 interface WidgetConfigSelectPatternProps {
-	availablePatterns?: HubPattern[]
+	availablePatterns?: HubV1ApiPattern[]
 	description?: string
 	onTogglePatternId: (patternId: string) => void
 	onToggleSelectAll?: () => void

@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { useStyles } from './styles';
-import { HubPattern } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiPattern } from '@tmlmobilidade/go-types-hub';
 
 /* * */
 
@@ -24,20 +24,22 @@ export function WidgetCardLineHeader({ patternId }: WidgetCardLineHeaderProps) {
 
 	const styles = useStyles();
 
-	const linesContext = useLinesContext();
+	const { actions: { getValidPatternVersionForOperationalDate } } = useLinesContext();
 
-	const [patternData, setPatternData] = useState<HubPattern | undefined >(linesContext.data.patterns_cache[patternId]?.[0]);
+	const [patternData, setPatternData] = useState<HubV1ApiPattern | undefined >();
 
 	//
 	// B. Transform data
 
 	useEffect(() => {
-		if (patternData?._id === patternId) return;
-		linesContext.actions.getValidPatternVersionForOperationalDate(patternId).then((data) => {
-			if (!data) return setPatternData(undefined);
-			setPatternData(data);
+		let cancelled = false;
+		void getValidPatternVersionForOperationalDate(patternId).then((data) => {
+			if (!cancelled) setPatternData(data);
 		});
-	}, [patternId, patternData]);
+		return () => {
+			cancelled = true;
+		};
+	}, [getValidPatternVersionForOperationalDate, patternId]);
 
 	//
 	// C. Render components

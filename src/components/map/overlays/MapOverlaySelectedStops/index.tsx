@@ -2,7 +2,7 @@
 
 import { getBaseGeoJsonFeatureCollection } from '@/core-replica';
 import { useSystemVariables } from '@/theme/global';
-import { type HubStop } from '@tmlmobilidade/go-types-public-info';
+import type { HubV1ApiStop } from '@tmlmobilidade/go-types-hub';
 import { GeoJSONSource, Layer, type PressEventWithFeatures } from '@maplibre/maplibre-react-native';
 import { type Feature, type FeatureCollection, type Point } from 'geojson';
 import { type NativeSyntheticEvent } from 'react-native';
@@ -130,7 +130,7 @@ export function MapOverlaySelectedStops({ belowLayerId, onSelectFeature, selecte
 
 /* * */
 
-export function transformSelectedStopDataIntoGeoJsonFeature(stopData: HubStop): Feature<Point, MapOverlaySelectedStopsGeoJsonProperties> | undefined {
+export function transformSelectedStopDataIntoGeoJsonFeature(stopData: HubV1ApiStop): Feature<Point, MapOverlaySelectedStopsGeoJsonProperties> | undefined {
 	// Validate input
 	if (!stopData.longitude) return;
 	if (!stopData.latitude) return;
